@@ -1,0 +1,161 @@
+# Terminal Monopoly
+
+A fully offline Monopoly for the terminal, written in Rust with ratatui and
+crossterm. You play against three bots (Easy, Medium and Hard types), earn XP
+and tokens, and a pomodoro timer shared with Terminal Yahtzee keeps sessions
+short.
+
+## Build & run
+
+```
+cargo build --release
+target\release\monopoly.exe
+```
+
+The exe is self-contained (sounds are embedded at build time), so you can copy
+it anywhere. It needs a terminal window of at least **160 x 45** characters;
+smaller windows get an "enlarge the window" screen, and bigger ones give the
+board more room.
+
+## The match
+
+You against three bots; an animated dice roll-off decides the turn order and
+everyone starts with 1,500. Official modern rules: Income Tax 200, Luxury Tax
+100, doubles roll again, three doubles send you to jail. In jail you pay 50,
+use a Get Out of Jail Free card, or roll for doubles for up to three turns
+(paying on the third miss). Houses go up and come down evenly within a set,
+the bank has only 32 houses and 12 hotels, buildings sell back at half price,
+mortgages pay half the price and cost 10% more to lift. Going bankrupt to a
+player hands them everything (they pay the 10% on mortgaged property they
+receive); going bankrupt to the bank returns everything to the bank.
+
+A match only ends when you're the last one standing (a win) or you go bankrupt
+(a loss, straight away). There's no round limit: the match is saved and
+resumed across as many sessions as it takes. One match can be saved at a time;
+starting a new one asks first, and the abandoned match counts as a loss.
+
+| Difficulty | Your opponents         | Win XP | Margin XP per 100 | Speed XP per round under 100 |
+|------------|------------------------|--------|-------------------|------------------------------|
+| Easy       | Easy, Easy, Medium     | 150    | 5                 | 1                            |
+| Medium     | Easy, Medium, Hard     | 300    | 10                | 2                            |
+| Hard       | Medium, Medium, Hard   | 600    | 20                | 3                            |
+| Extra Hard | Hard, Hard, Hard       | 1000   | 35                | 4                            |
+
+Margin = your final net worth minus the average of the bots' highest net worth
+during the match (never below 0). Net worth = cash + printed price of your
+property (mortgaged at half) + what you paid for buildings. Bankrupting a bot
+(it goes bankrupt owing you) pays 40 / 80 / 160 XP for an Easy / Medium / Hard
+bot right away. Losing gives no win XP but never takes anything away. Level
+L -> L+1 needs `round(100 x L^1.4)` XP, and reaching level L gives `5 + 2L`
+tokens. Double XP doubles all of it.
+
+**House rules**, chosen on the setup screen for each match: Free Parking
+jackpot (on by default: taxes and card fines go into a pot for whoever lands
+there), No auctions (on by default: a declined property stays with the bank;
+off means it's auctioned to everyone), and 400 for landing exactly on GO (off
+by default).
+
+**Boards** (Settings): US (Atlantic City, $), UK (London, £) and Mzansi (South
+Africa, M). Only the names and currency change; cards that name a space use
+the chosen board's name for it.
+
+**Trading**: on your turn press `T` to offer any bot any mix of properties,
+cash and Get Out of Jail Free cards. Bots accept, reject or counter-offer, and
+they propose trades to you and to each other. Everything lands in the event log.
+
+## Tokens
+
+At most one per turn, for one of two things:
+
+* **Re-roll** (`E`): when you have a token, you see your dice and where they'd
+  take you before you move. Throw again and the new roll counts, doubles and
+  the three-doubles rule included.
+* **Skip a payment** (`S`): cancel one rent, tax or card payment. A skipped tax
+  never reaches the Free Parking pot.
+
+If you spend your last token, then during your next turn only you may wait 5
+minutes (`W`) for one, once per match. The wait blocks everything, bots
+included, and its start time is saved, so closing the game doesn't skip it.
+Bots never use tokens. Monopoly's tokens are separate from Yahtzee's.
+
+## Shop
+
+| Item                     | Tokens | What it does                                                                 |
+|--------------------------|--------|------------------------------------------------------------------------------|
+| Double XP for 20 minutes | 30     | Real time, not game time; its bar shows on the main menu while it's active   |
+| +10 minutes of play      | 100    | Kept until a play session ends; then you're asked whether to use it          |
+| Head Start               | 25     | Your next match starts with +300                                             |
+| Forced Trade             | 150    | Once per match a bot must accept your offer, if what you get is worth at most 1.5x what you give (face value) |
+| Piece skins              | 20-160 | ♦ ☂ ♜ ♞ ★ ♛ for your piece; choose the equipped one in the shop              |
+
+The shop is closed during any break. All the numbers live in `src/config.rs`.
+
+## The bots
+
+* **Easy** buys whatever it can afford, keeps almost no cash back, builds late
+  and haphazardly, rarely starts a trade, and makes a random poor choice about
+  a quarter of the time.
+* **Medium** values property by rules of thumb (completing sets, colour tiers),
+  keeps a sensible reserve, builds up to three houses, and makes fair
+  one-for-one swaps that complete sets.
+* **Hard** uses a precomputed Markov-chain table of long-run landing
+  probabilities (cards, jail strategy and the three-doubles rule included) to
+  value each property by expected rent. Its cash reserve comes from every way
+  its next turn could go and what rent that could cost. It builds where the
+  next house earns most per dollar, mortgages idle land to fund building,
+  holds at four houses to cause a housing shortage, and leaves jail quickly
+  early on but sits tight later. Trades, counter-offers and auction bids are
+  judged by Monte Carlo: 256 parallel playouts (rayon) of the rest of the game
+  with and without the deal, on the same dice, comparing its chance of
+  winning. It treats every opponent alike.
+
+In 240 three-bot test games Hard won about 190, Medium about 36 and Easy about
+13 (see Tests).
+
+Bot speed (Settings, or the pause menu) is Normal, Fast or Instant; any key
+fast-forwards the current bot's turn.
+
+## Pomodoro (shared with Yahtzee)
+
+40 minutes of play, then a 20-minute break during which only Quit works (no
+shop, no stats, nothing). The timer lives in
+`%LOCALAPPDATA%\OfflineGames\pomodoro.json`, shared with Terminal Yahtzee, and
+every tick is a locked read-modify-write with an atomic rename, so a break in
+one game blocks the other and two open games never count a minute twice. When
+time runs out mid-match you finish your turn (or, on a bot's turn, the bots
+play on until your next turn starts); then the "+10 minutes" offer appears if
+you own one, otherwise the match is saved and the break begins. Reopening the
+game mid-break still makes you wait. Quit early and come back 15 or more
+minutes later, and a fresh session starts.
+
+## Keys
+
+`Space` roll / move / end turn · `P` properties (build `B`, sell `S`, mortgage
+`M`, auto-raise `A`) · `T` trade · `E` re-roll · `S` skip a payment · `W` wait
+for a token · `Y` / `N` buy or answer offers · `PgUp` / `PgDn` scroll the log ·
+`Esc` pause (Save & exit, bot speed, sound) · `M` sound on/off in the menus.
+Ctrl+C does nothing: to quit, Save & exit to the main menu, then Quit.
+
+## Files
+
+Everything is saved in `%LOCALAPPDATA%\TerminalMonopoly\save.json`: tokens,
+level and XP, the unfinished match (board, cash, buildings, cards and deck
+order, Free Parking pot, whose turn it is, bot peaks, the token wait), shop
+items and skins, stats and settings. The match is saved after every one of your
+moves and at every turn boundary, so reopening never starts from scratch.
+
+## Sounds
+
+See [`assets/sounds/README.md`](assets/sounds/README.md).
+
+## Tests
+
+```
+cargo test                                         # rules, timers, profile/XP, saves
+cargo test --release -- --ignored --nocapture --skip snapshots
+                                                   # Markov table + Hard > Medium > Easy
+SNAPSHOT_OUT=snap.txt cargo test snapshots -- --ignored
+                                                   # headless walkthrough of every screen
+```
+
+Debug builds only: `MONOPOLY_FAST_TIMERS=1` makes every timer 60x faster.

@@ -110,6 +110,8 @@ pub struct GameScreen {
     /// When the play session ran out: whose turn it was, and which turn.
     time_up_at: Option<(u8, u32)>,
     rolloff_start: Instant,
+    /// Roll-off rounds whose dice sound has played.
+    rolloff_sounded: usize,
     log_scroll: usize,
     bankrupt_confirm: Option<Instant>,
     auction_bid: i64,
@@ -165,6 +167,7 @@ impl GameScreen {
                 .then_some(m.game.turn_no),
             time_up_at: None,
             rolloff_start: now,
+            rolloff_sounded: 0,
             log_scroll: 0,
             bankrupt_confirm: None,
             auction_bid: 0,
@@ -287,10 +290,17 @@ impl GameScreen {
 
         // The turn-order roll-off plays first.
         if !m.rolloff_shown {
-            if elapsed_ms(self.rolloff_start, now) >= Self::rolloff_ms(m) {
+            let el = elapsed_ms(self.rolloff_start, now);
+            let round = (el / config::ROLLOFF_ROUND_MS) as usize;
+            let sound = round < m.game.rolloff.len() && round >= self.rolloff_sounded;
+            if el >= Self::rolloff_ms(m) {
                 m.rolloff_shown = true;
                 self.banner_at = now;
                 s.dirty = true;
+            }
+            if sound {
+                self.rolloff_sounded = round + 1;
+                s.play(Sfx::Roll);
             }
             return Nav::Stay;
         }
@@ -1103,13 +1113,6 @@ impl GameScreen {
             Mode::Trade(_) => "trade",
             Mode::Pause(_) => "pause",
         }
-    }
-
-    pub fn test_queue(&self) -> (usize, Option<u8>, Option<i64>) {
-        let left = self.current.as_ref().map(|c| {
-            c.end.saturating_duration_since(Instant::now()).as_millis() as i64
-        });
-        (self.queue.len(), self.current.as_ref().map(|c| c.step.owner), left)
     }
 
     pub fn test_bot_thinking(&self) -> bool {

@@ -22,6 +22,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use trade::{Trade, TradeOffer};
 
+/// The human always sits in seat 0.
+pub const HUMAN: u8 = 0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BotKind {
     Easy,
@@ -1414,15 +1417,6 @@ impl Game {
         self.trade_memory
             .iter()
             .any(|m| m.key == key && m.from == t.from && self.turn_no.saturating_sub(m.turn) < turns)
-    }
-
-    /// The last time `from` proposed anything to `to` that got turned down.
-    pub fn last_rejection(&self, from: u8, to: u8) -> Option<u32> {
-        self.trade_memory
-            .iter()
-            .filter(|m| m.from == from && m.to == to)
-            .map(|m| m.turn)
-            .max()
     }
 
     fn propose(&mut self, who: u8, t: Trade, forced: bool) -> Result<(), &'static str> {

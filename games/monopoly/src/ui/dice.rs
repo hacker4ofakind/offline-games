@@ -1,10 +1,10 @@
-//! Drawing a single die (11 x 5 cells), including the "held" border that
-//! grows outward from the middle, the tumbling look and the shrink-away frames.
+//! Drawing a single die (11 x 5 cells), with the tumbling look and the
+//! flash when it lands.
 
 use super::{bold, fg, put, theme};
 use crate::anim::mix;
 use ratatui::buffer::Buffer;
-use ratatui::style::{Color, Style};
+use ratatui::style::Color;
 
 pub const DIE_W: i32 = 11;
 
@@ -114,35 +114,6 @@ pub fn draw_empty(buf: &mut Buffer, x: i32, y: i32, color: Color) {
     }
     put(buf, x, y + 2, "│    ?    │", st);
     put(buf, x, y + 4, "╰─────────╯", st);
-}
-
-/// Shrinking frames used when leaving a game (stage 1..=4), like the
-/// close animation of the original.
-pub fn draw_shrunk(buf: &mut Buffer, x: i32, y: i32, face: u8, stage: u8, color: Color) {
-    let st = Style::new().fg(color);
-    let rows = pips(face);
-    let trim = |s: &str, n: usize| -> String { s.chars().skip(n).take(9 - 2 * n).collect() };
-    match stage {
-        1 | 2 => {
-            let n = stage as usize;
-            let inner = 9 - 2 * n;
-            let off = n as i32;
-            put(buf, x + off, y, &format!("╔{}╗", "═".repeat(inner)), st);
-            for r in 0..2 {
-                put(buf, x + off, y + 1 + r, "║", st);
-                put(buf, x + off + 1, y + 1 + r, &trim(rows[r as usize], n), st);
-                put(buf, x + off + inner as i32 + 1, y + 1 + r, "║", st);
-            }
-            put(buf, x + off, y + 3, &format!("╚{}╝", "═".repeat(inner)), st);
-        }
-        3 | 4 => {
-            let inner = if stage == 3 { 3 } else { 1 };
-            let off = (11 - inner as i32 - 2) / 2;
-            put(buf, x + off, y + 1, &format!("╔{}╗", "═".repeat(inner)), st);
-            put(buf, x + off, y + 2, &format!("╚{}╝", "═".repeat(inner)), st);
-        }
-        _ => {}
-    }
 }
 
 /// Brief bright flash when a tumbling die lands.

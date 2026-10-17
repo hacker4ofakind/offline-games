@@ -25,6 +25,7 @@ pub struct Tables {
     /// Expected landings per turn on each square, `[Short, Long]`.
     pub land: [[f64; 40]; 2],
     /// Fraction of turns that end with the player in jail, `[Short, Long]`.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub jailed: [f64; 2],
 }
 

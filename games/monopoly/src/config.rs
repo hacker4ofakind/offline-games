@@ -61,9 +61,12 @@ pub const FORCED_TRADE_MAX_RATIO: f64 = 1.5;
 /// Face value of a Get Out of Jail Free card in trades.
 pub const JAIL_CARD_FACE_VALUE: i64 = 50;
 
-/// Piece skins: (symbol, name, colour, cost in tokens), cheap to fancy. The
-/// colours are kept clear of the bots' amber, jade and rose.
-pub const SKINS: &[(&str, &str, (u8, u8, u8), u64)] = &[
+/// A piece skin: (symbol, name, colour, cost in tokens).
+pub type Skin = (&'static str, &'static str, (u8, u8, u8), u64);
+
+/// Piece skins, cheap to fancy. The colours are kept clear of the bots'
+/// amber, jade and rose.
+pub const SKINS: &[Skin] = &[
     ("♦", "Violet Diamond", (176, 140, 255), 20),
     ("☂", "Lime Umbrella", (176, 232, 72), 35),
     ("♜", "Steel Rook", (200, 210, 230), 50),

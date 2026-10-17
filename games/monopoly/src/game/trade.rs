@@ -1,6 +1,6 @@
 //! Trades: any mix of properties, cash and Get Out of Jail Free cards.
 
-use super::board::{self, Group};
+use super::board;
 use super::{Game, Payee, PayKind};
 use crate::config;
 use serde::{Deserialize, Serialize};
@@ -177,29 +177,4 @@ impl Game {
         }
         self.announce_new_sets(&before);
     }
-}
-
-/// Small helper for bots: the groups this trade would complete for each side.
-pub fn completes(g: &Game, t: &Trade) -> (Vec<Group>, Vec<Group>) {
-    let mut owner: Vec<Option<u8>> = g.props.iter().map(|p| p.owner).collect();
-    for &p in &t.give {
-        owner[p as usize] = Some(t.to);
-    }
-    for &p in &t.get {
-        owner[p as usize] = Some(t.from);
-    }
-    let mut a = Vec::new();
-    let mut b = Vec::new();
-    for grp in Group::ALL {
-        let all = |who: u8, o: &[Option<u8>]| grp.members().iter().all(|&m| o[m as usize] == Some(who));
-        let before_a = grp.members().iter().all(|&m| g.props[m as usize].owner == Some(t.from));
-        let before_b = grp.members().iter().all(|&m| g.props[m as usize].owner == Some(t.to));
-        if all(t.from, &owner) && !before_a {
-            a.push(grp);
-        }
-        if all(t.to, &owner) && !before_b {
-            b.push(grp);
-        }
-    }
-    (a, b)
 }

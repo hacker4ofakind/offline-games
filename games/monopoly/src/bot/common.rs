@@ -143,6 +143,16 @@ pub fn loose_mortgage_value(g: &Game, me: u8) -> i64 {
         .sum()
 }
 
+/// The next bid up to `limit`: bigger jumps while far below it, $10 steps
+/// near the end. `None` once the price is past the limit.
+pub fn next_bid(high: i64, limit: i64) -> Option<i64> {
+    if limit <= high {
+        return None;
+    }
+    let step = ((limit - high) / 3 / 10 * 10).clamp(10, 50);
+    Some((high + step).min(limit))
+}
+
 /// Pays a debt, raising money first, or goes bankrupt if it can't be done.
 pub fn settle_debt(g: &Game, me: u8, p: &Payment) -> Action {
     if g.players[me as usize].cash >= p.amount {

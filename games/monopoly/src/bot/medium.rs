@@ -55,12 +55,10 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             if buy { Action::Buy } else { Action::Decline }
         }
         Phase::Auction(a) => {
-            let worth = value(g, me, a.pos) * 0.85;
-            let bid = a.high + 10;
-            if (bid as f64) <= worth && cash - bid >= 50 {
-                Action::Bid(bid)
-            } else {
-                Action::Pass
+            let worth = (value(g, me, a.pos) * 0.85) as i64;
+            match common::next_bid(a.high, worth.min(cash - 50)) {
+                Some(bid) => Action::Bid(bid),
+                None => Action::Pass,
             }
         }
         Phase::Pay(_) => Action::Pay,

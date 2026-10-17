@@ -61,10 +61,6 @@ impl Group {
         !matches!(self, Group::Railroad | Group::Utility)
     }
 
-    pub fn index(self) -> usize {
-        self as usize
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             Group::Brown => "Brown",
@@ -492,7 +488,7 @@ const ZA_CELLS: [&str; 40] = [
     "Water\nWorks",
     "Robben\nIsland",
     "",
-    "Kirstenbsch",
+    "Kirstenbosch",
     "Chapman's Pk",
     "Comm. Chest",
     "Boulders",

@@ -1,0 +1,126 @@
+use crate::app::{Nav, Services, render_status_strip};
+use crate::sound::Sfx;
+use crate::ui::{self, bold, fg, hints, put, theme};
+use crossterm::event::{KeyCode, KeyEvent};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+pub struct HelpScreen {
+    scroll: usize,
+}
+
+/// Lines starting with '#' are headings.
+const TEXT: &[&str] = &[
+    "# The match",
+    "You play against three bots; a dice roll-off decides the turn order and everyone starts",
+    "with 1,500. On your turn roll (SPACE), move, and deal with where you land: buy it, pay",
+    "rent, pay tax, or draw a card. Doubles roll again; three doubles in a row send you to jail.",
+    "The match ends only when you're the last one standing (you win) or you go bankrupt (you",
+    "lose). There's no round limit: the match is saved and you carry on in your next session.",
+    "",
+    "# Property",
+    "Owning a whole colour set doubles its bare rent and lets you build. Houses go up evenly",
+    "within a set (and come down evenly); a hotel needs four houses on every street of the set.",
+    "The bank has only 32 houses and 12 hotels, so a housing shortage is possible. Buildings sell",
+    "back for half price. Mortgaging gives half the price; lifting a mortgage costs 10% more.",
+    "Stations charge 25 / 50 / 100 / 200 for 1-4 owned; utilities 4x the dice (10x with both).",
+    "",
+    "# Jail",
+    "Pay 50 before rolling, use a Get Out of Jail Free card, or roll for doubles for up to three",
+    "turns. Doubles get you out (no extra roll); on the third miss you pay 50 and move anyway.",
+    "",
+    "# Money trouble",
+    "If you owe more cash than you have, sell buildings and mortgage property (P, or A for",
+    "auto-raise) and then pay. If even that can't cover it you're bankrupt: owing a player hands",
+    "them everything (they pay the 10% interest on mortgaged property), owing the bank returns",
+    "everything to the bank.",
+    "",
+    "# Trading",
+    "On your turn press T to offer any bot any mix of properties, cash and jail cards. Bots",
+    "accept, reject or make a counter-offer. They also propose trades to you and to each other.",
+    "",
+    "# House rules (chosen for each match)",
+    "Free Parking jackpot: taxes and card fines go into a pot for whoever lands on Free Parking.",
+    "No auctions: a property nobody buys stays with the bank (otherwise it's auctioned).",
+    "400 on GO: landing exactly on GO pays 400 instead of 200.",
+    "",
+    "# Tokens (at most one per turn)",
+    "Re-roll: after seeing your dice, before you move, press E to throw again. The new roll is",
+    "the one that counts, doubles and the three-doubles rule included. You see where you'd land.",
+    "Skip a payment: press S to cancel one rent, tax or card payment. A skipped tax never",
+    "reaches the Free Parking pot.",
+    "Spend your last token, and on your next turn you may wait 5 minutes (W) for one, once per",
+    "match. The wait blocks everything, and closing the game doesn't skip it.",
+    "",
+    "# XP and levels",
+    "Bankrupting a bot (it goes bankrupt owing you) pays 40 / 80 / 160 XP right away for an Easy /",
+    "Medium / Hard bot. Winning pays 150 / 300 / 600 / 1000 XP by difficulty, plus margin XP",
+    "(your net worth minus the average of the bots' best net worths: 5 / 10 / 20 / 35 XP per 100)",
+    "and a speed bonus (1 / 2 / 3 / 4 XP for each round under 100). Losing never takes anything",
+    "away. Level L to L+1 needs round(100 x L^1.4) XP; reaching level L gives 5 + 2L tokens.",
+    "",
+    "# Shop",
+    "Double XP for 20 real minutes (30) · +10 minutes of play, offered when a session ends (100)",
+    "Head Start: +300 cash in your next match (25) · Forced Trade: once per match a bot must take",
+    "your offer if you get at most 1.5x the face value you give (150) · Piece skins.",
+    "",
+    "# Play sessions (shared with Yahtzee)",
+    "40 minutes of play, then a 20-minute break where only Quit works, in both games. When time",
+    "runs out mid-match you finish your turn (or the bots play on until your next one starts),",
+    "then the match is saved. Away 15 minutes or more and a fresh session starts.",
+    "",
+    "# Keys in a match",
+    "SPACE roll / move / end turn · P properties · T trade · E re-roll · S skip a payment",
+    "Y / N buy or answer offers · B build · M mortgage · A auto-raise · PgUp/PgDn scroll the log",
+    "Any key fast-forwards a bot's turn · Esc pause (Save & exit, bot speed, sound)",
+    "Ctrl+C does nothing. To quit: Esc > Save & exit, then Quit in the main menu.",
+];
+
+impl HelpScreen {
+    pub fn new(_s: &Services) -> Self {
+        HelpScreen { scroll: 0 }
+    }
+
+    fn visible(c: Rect) -> usize {
+        c.height as usize - 7
+    }
+
+    pub fn key(&mut self, k: KeyEvent, s: &mut Services) -> Nav {
+        let max = TEXT.len().saturating_sub(38);
+        match k.code {
+            KeyCode::Up | KeyCode::Char('k') => self.scroll = self.scroll.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') => self.scroll = (self.scroll + 1).min(max),
+            KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(20),
+            KeyCode::PageDown | KeyCode::Char(' ') => self.scroll = (self.scroll + 20).min(max),
+            KeyCode::Esc | KeyCode::Enter | KeyCode::Backspace => {
+                s.play(Sfx::Click);
+                return Nav::menu(s);
+            }
+            _ => {}
+        }
+        Nav::Stay
+    }
+
+    pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
+        render_status_strip(buf, c, c.y as i32, s, " MONOPOLY  ·  How to play");
+        let w = 100u16.min(c.width - 4);
+        let vis = Self::visible(c);
+        let scroll = self.scroll.min(TEXT.len().saturating_sub(vis));
+        let r = Rect::new(c.x + (c.width - w) / 2, c.y + 2, w, vis as u16 + 2);
+        ui::panel(buf, r, theme::PANEL, Some(("HOW TO PLAY", theme::TEXT)), None);
+        for (i, line) in TEXT.iter().skip(scroll).take(vis).enumerate() {
+            let y = r.y as i32 + 1 + i as i32;
+            if let Some(h) = line.strip_prefix("# ") {
+                put(buf, r.x as i32 + 3, y, h, bold(theme::GOLD));
+            } else {
+                put(buf, r.x as i32 + 3, y, line, fg(theme::TEXT));
+            }
+        }
+        if TEXT.len() > vis {
+            let frac = scroll as f32 / (TEXT.len() - vis) as f32;
+            let knob = r.y as i32 + 1 + (frac * (vis - 1) as f32) as i32;
+            put(buf, r.right() as i32 - 2, knob, "█", fg(theme::DIM));
+        }
+        hints(buf, c, c.bottom() as i32 - 2, &[("↑↓", "scroll"), ("PgUp/PgDn", "page"), ("Esc", "back")]);
+    }
+}

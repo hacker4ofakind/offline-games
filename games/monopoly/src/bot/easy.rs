@@ -61,11 +61,9 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
                     l
                 }
             };
-            let bid = a.high + 10;
-            if bid <= limit && bid <= cash - config::EASY_RESERVE {
-                Action::Bid(bid)
-            } else {
-                Action::Pass
+            match common::next_bid(a.high, limit.min(cash - config::EASY_RESERVE)) {
+                Some(bid) => Action::Bid(bid),
+                None => Action::Pass,
             }
         }
         Phase::Pay(_) => Action::Pay,

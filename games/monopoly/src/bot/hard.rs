@@ -94,8 +94,10 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
         Phase::Buy { pos } => buy(g, me, *pos, reserve),
         Phase::Auction(a) => {
             let limit = auction_limit(brain, g, me);
-            let bid = (a.high + 10).min(limit);
-            if bid > a.high { Action::Bid(bid) } else { Action::Pass }
+            match common::next_bid(a.high, limit) {
+                Some(bid) => Action::Bid(bid),
+                None => Action::Pass,
+            }
         }
         Phase::Pay(_) => Action::Pay,
         Phase::Debt(p) => debt(g, me, p),

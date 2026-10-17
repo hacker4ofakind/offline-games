@@ -69,6 +69,7 @@ pub fn fallback(g: &Game, me: u8) -> Action {
 }
 
 /// Decides and applies one action for `me`; returns what was done.
+#[cfg(test)]
 pub fn play(brain: &mut Brain, g: &mut Game, me: u8) -> Action {
     let a = decide(brain, g, me);
     if g.apply(me, a.clone()).is_ok() {

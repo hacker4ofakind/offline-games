@@ -5,7 +5,7 @@ use crate::anim::{self, ease_out_cubic, progress};
 use crate::bot::solver::Strategy;
 use crate::config;
 use crate::game::{Difficulty, Match};
-use crate::pomodoro::PomodoroEvent;
+use crate::pomodoro::{Pomodoro, PomodoroEvent, SharedPomodoro};
 use crate::profile::{MatchReward, ShopItem};
 use crate::save::{self, SaveData};
 use crate::screens::{
@@ -24,6 +24,10 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(3);
+/// How often the frame loop syncs with the shared pomodoro file. Play time is
+/// measured from the shared `last_seen`, so this only affects how quickly a
+/// break started in another game shows up here.
+const POMODORO_SYNC_EVERY: Duration = Duration::from_millis(250);
 
 pub struct Toast {
     pub text: String,
@@ -61,6 +65,9 @@ pub struct Services {
     pub start: Instant,
     /// Off in tests, so they never touch the real save file.
     persist_enabled: bool,
+    /// The pomodoro file shared with the other offline games; `None` in
+    /// tests, where `save.pomodoro` alone is the timer.
+    shared_pomodoro: Option<SharedPomodoro>,
 }
 
 impl Services {
@@ -108,6 +115,19 @@ impl Services {
 
     pub fn on_break(&self) -> bool {
         self.save.pomodoro.on_break()
+    }
+
+    /// Changes the pomodoro: read-modify-write of the shared file, whose
+    /// result becomes this game's copy. If the file can't be used, the change
+    /// still applies locally so the game keeps working.
+    pub fn pomo<R>(&mut self, mut f: impl FnMut(&mut Pomodoro) -> R) -> R {
+        if let Some(shared) = &self.shared_pomodoro
+            && let Ok((p, r)) = shared.update(&self.save.pomodoro, &mut f)
+        {
+            self.save.pomodoro = p;
+            return r;
+        }
+        f(&mut self.save.pomodoro)
     }
 }
 
@@ -178,6 +198,7 @@ pub struct App {
     screen: Screen,
     screen_at: Instant,
     last_autosave: Instant,
+    last_pomodoro_sync: Instant,
     pub quit: bool,
 }
 
@@ -186,10 +207,9 @@ impl App {
         App::with_save(save::load(), true)
     }
 
-    pub fn with_save(mut save: SaveData, persist_enabled: bool) -> App {
+    pub fn with_save(save: SaveData, persist_enabled: bool) -> App {
         let now = Instant::now();
         let wall = config::now_ms();
-        let startup_event = save.pomodoro.on_startup(wall);
         let sound = Sound::new(save.settings.muted, save.settings.volume);
 
         // Prepare the Hard bot in the background: load the cached table, or
@@ -227,8 +247,10 @@ impl App {
             now,
             start: now,
             persist_enabled,
+            shared_pomodoro: persist_enabled
+                .then(|| SharedPomodoro::new(SharedPomodoro::default_path())),
         };
-        match startup_event {
+        match s.pomo(|p| p.on_startup(wall)) {
             Some(PomodoroEvent::BreakOver) => s.toast(
                 "Your break is over. A fresh 40-minute session starts now.",
                 theme::GREEN,
@@ -258,6 +280,7 @@ impl App {
             screen,
             screen_at: now,
             last_autosave: now,
+            last_pomodoro_sync: now,
             quit: false,
         }
     }
@@ -283,7 +306,13 @@ impl App {
         self.s.wall = config::now_ms();
         let wall = self.s.wall;
 
-        match self.s.save.pomodoro.tick(wall) {
+        let event = if self.s.now.duration_since(self.last_pomodoro_sync) >= POMODORO_SYNC_EVERY {
+            self.last_pomodoro_sync = self.s.now;
+            self.s.pomo(|p| p.tick(wall))
+        } else {
+            None
+        };
+        match event {
             Some(PomodoroEvent::BreakOver) => {
                 self.s.play(Sfx::Alarm);
                 self.s.toast(
@@ -334,7 +363,8 @@ impl App {
     }
 
     fn begin_break(&mut self) {
-        self.s.save.pomodoro.start_break(self.s.wall);
+        let wall = self.s.wall;
+        self.s.pomo(|p| p.start_break(wall));
         self.s.play(Sfx::Alarm);
         self.s.persist();
         match &mut self.screen {
@@ -398,7 +428,7 @@ impl App {
                 if yes && s.save.profile.extra_time_items > 0 {
                     s.save.profile.extra_time_items -= 1;
                     s.save.profile.stats.extra_time_used += 1;
-                    s.save.pomodoro.extend();
+                    s.pomo(|p| p.extend());
                     s.play(Sfx::Coins);
                     s.toast("+10 minutes added to this session.", theme::GOLD);
                     s.persist();

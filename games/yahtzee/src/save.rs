@@ -30,6 +30,10 @@ impl Default for Settings {
 #[serde(default)]
 pub struct SaveData {
     pub profile: Profile,
+    /// This game's copy of the timer shared by all the offline games (see
+    /// `pomodoro::SharedPomodoro`). Read from old saves only to seed the
+    /// shared file the first time; never written here any more.
+    #[serde(skip_serializing)]
     pub pomodoro: Pomodoro,
     pub current_match: Option<Match>,
     pub settings: Settings,

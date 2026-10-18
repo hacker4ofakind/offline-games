@@ -40,6 +40,7 @@ impl GameScreen {
         let draw = self.board_draw(m, s);
         draw_board(buf, &layout, &draw);
         self.render_center(buf, layout.center(), m, s);
+        self.render_jail_flight(buf, &layout, s);
 
         let panel = Rect::new(c.right() - pw, c.y + 1, pw, c.height - 1);
         match &self.mode {
@@ -79,12 +80,7 @@ impl GameScreen {
                     let lifted = p.fract() < 0.45 && (k as f32) < n && k > 0;
                     positions[player as usize] = (pos, lifted);
                 }
-                Event::GoToJail { player, from, .. } => {
-                    let p = progress(cur.start, now, elapsed_ms(cur.start, cur.end).max(1));
-                    if p < 0.5 {
-                        positions[player as usize] = (from, true);
-                    }
-                }
+                Event::GoToJail { .. } => {}
                 _ => {}
             }
         }
@@ -117,7 +113,45 @@ impl GameScreen {
             fade,
             t: s.t(),
             show_pot: m.game.rules.free_parking,
+            hidden: match self.current.as_ref().map(|c| &c.step.event) {
+                Some(Event::GoToJail { player, .. }) => Some(*player),
+                _ => None,
+            },
         }
+    }
+
+    /// Off to jail: the piece flies straight across the board, over
+    /// everything, trailing sparks.
+    fn render_jail_flight(&self, buf: &mut Buffer, l: &BoardLayout, s: &Services) {
+        let Some(cur) = &self.current else { return };
+        let Event::GoToJail { player, from, .. } = cur.step.event else { return };
+        let total = elapsed_ms(cur.start, cur.end).max(1);
+        let p = progress(cur.start, s.now, total);
+        let (x0, y0) = l.cell_center(from);
+        let (x1, y1) = l.jail_slot();
+        let at = |q: f32| -> (i32, i32) {
+            let k = ease_in_out(q.clamp(0.0, 1.0));
+            (
+                (x0 as f32 + (x1 - x0) as f32 * k).round() as i32,
+                (y0 as f32 + (y1 - y0) as f32 * k).round() as i32,
+            )
+        };
+        let (glyph, color) = piece(player, s.save.profile.skin);
+        // A short hover before take-off, then the flight.
+        let q = ((p - 0.12) / 0.88).max(0.0);
+        for k in (1..=7).rev() {
+            let tq = q - k as f32 * 0.03;
+            if tq <= 0.0 {
+                continue;
+            }
+            let (tx, ty) = at(tq);
+            let spark = if k <= 2 { "•" } else { "·" };
+            let c = mix(mix(color, theme::RED, 0.4), theme::FAINT, k as f32 / 8.0);
+            put(buf, tx, ty, spark, bold(c));
+        }
+        let (x, y) = at(q);
+        let flash = if q > 0.0 && q < 1.0 { 0.3 * pulse(s.t(), 0.25) } else { 0.0 };
+        put(buf, x, y, glyph, bold(mix(color, theme::TEXT, flash)).bg(theme::MODAL_BG));
     }
 
     fn highlight(&self, m: &Match, s: &Services) -> Option<(u8, Color)> {
@@ -183,6 +217,9 @@ impl GameScreen {
         if g.is_over() && self.idle() {
             self.render_game_over(buf, r, m, s);
         }
+        if self.bankrupt_choice {
+            render_bankrupt_choice(buf, area, s);
+        }
 
         // Bottom lines: message, bank and pot.
         self.render_message(buf, r, m, s);
@@ -201,10 +238,15 @@ impl GameScreen {
         if g.rules.go_bonus {
             rules.push("400 on GO");
         }
-        if !rules.is_empty() {
-            info.push_str(&format!("   ·   {}", rules.join(", ")));
+        if g.rules.double_free {
+            rules.push("no rent on doubles");
         }
-        put_centered(buf, r, r.bottom() as i32 - 2, &info, fg(theme::DIM).bg(theme::CENTER_BG));
+        let w = r.width as usize - 2;
+        put_centered(buf, r, r.bottom() as i32 - 2, &clip(&info, w), fg(theme::DIM).bg(theme::CENTER_BG));
+        if !rules.is_empty() {
+            let line = format!("House rules: {}", rules.join(" · "));
+            put_centered(buf, r, r.bottom() as i32 - 1, &clip(&line, w), fg(theme::FAINT).bg(theme::CENTER_BG));
+        }
     }
 
     fn render_banner(&self, buf: &mut Buffer, r: Rect, m: &Match, s: &Services) {
@@ -436,6 +478,10 @@ impl GameScreen {
                 mix(theme::RED, theme::FAINT, 0.2 * pulse(t + col as f32 * 0.05, 3.0))
             }
         });
+        if !won && let Some(w) = m.game.winner {
+            let (glyph, color) = piece(w, s.save.profile.skin);
+            put_centered(buf, r, y + 6, &format!("{glyph} {} wins the match", seat_name(w)), bold(color).bg(theme::MODAL_BG));
+        }
     }
 
     fn render_message(&self, buf: &mut Buffer, r: Rect, m: &Match, s: &Services) {
@@ -482,7 +528,11 @@ impl GameScreen {
         }
         let dest = (me.pos + a + d2) % 40;
         let sp = board::space(dest);
+        let free = a == d2 && !me.in_jail && g.rules.double_free;
         let what = match sp.kind {
+            Kind::Street | Kind::Railroad | Kind::Utility if free && g.props[dest as usize].owner != Some(HUMAN) => {
+                "doubles: no rent, no buying".to_string()
+            }
             Kind::Street | Kind::Railroad | Kind::Utility => match g.props[dest as usize].owner {
                 None => format!("for sale at {}", b.money(sp.price as i64)),
                 Some(HUMAN) => "yours".into(),
@@ -667,7 +717,12 @@ impl GameScreen {
         } else if let Some(a) = g.actor()
             && a != HUMAN
         {
-            lines.push((format!("{} is playing", seat_name(a)), theme::DIM));
+            if g.spectating() {
+                lines.push(("You're bankrupt: watching the bots finish.".into(), theme::DIM));
+                keys.push(("E", "end the match now".into()));
+            } else {
+                lines.push((format!("{} is playing", seat_name(a)), theme::DIM));
+            }
             keys.push(("any key", "fast-forward".into()));
             keys.push(("P", "properties".into()));
         } else if let Some(offer) = &g.pending_trade {
@@ -737,7 +792,13 @@ impl GameScreen {
                 Phase::Debt(p) => {
                     lines.push((format!("{} You have {}.", pay_text(m, s, p), b.money(me.cash)), theme::RED));
                     let can = me.cash + g.raisable(HUMAN);
-                    if can < p.amount {
+                    if self.bankrupt_choice {
+                        lines.clear();
+                        lines.push(("Declare bankruptcy? Everything goes to your creditor.".into(), theme::RED));
+                        keys.push(("B", "bankrupt, end the match".into()));
+                        keys.push(("S", "bankrupt, watch the rest".into()));
+                        keys.push(("Esc", "not yet".into()));
+                    } else if can < p.amount {
                         lines.push((format!("Even selling everything only raises {}.", b.money(can)), theme::RED));
                         keys.push(("B", "declare bankruptcy".into()));
                     } else {
@@ -776,7 +837,9 @@ impl GameScreen {
         // Keys, wrapped onto as many lines as needed.
         let mut ky = r.bottom() as i32 - 3;
         let mut kx = x;
-        keys.push(("Esc", "menu".into()));
+        if !self.bankrupt_choice {
+            keys.push(("Esc", "menu".into()));
+        }
         for (k, d) in &keys {
             let len = k.chars().count() + d.chars().count() + 3;
             if kx + len as i32 > r.right() as i32 - 2 {
@@ -984,6 +1047,24 @@ fn render_offer(buf: &mut Buffer, area: Rect, m: &Match, s: &Services, offer: &c
         put(buf, kx, r.bottom() as i32 - 2, k, bold(glow));
         put(buf, kx + 2, r.bottom() as i32 - 2, d, fg(theme::TEXT));
         kx += (k.len() + d.len() + 4) as i32;
+    }
+}
+
+/// The three ways out when the debt can't be paid.
+fn render_bankrupt_choice(buf: &mut Buffer, area: Rect, s: &Services) {
+    let r = ui::centered(area, 60, 11);
+    ui::panel(buf, r, theme::RED, Some(("BANKRUPT?", theme::RED)), Some(theme::MODAL_BG));
+    put_centered(buf, r, r.y as i32 + 2, "Selling everything still can't cover this debt.", fg(theme::TEXT));
+    let glow = mix(theme::GOLD, theme::TEXT, 0.3 * pulse(s.t(), 1.3));
+    let options = [
+        ("B", "Declare bankruptcy: the match ends now"),
+        ("S", "Declare bankruptcy and watch the bots finish"),
+        ("Esc", "Not yet: go back"),
+    ];
+    for (i, (k, d)) in options.iter().enumerate() {
+        let y = r.y as i32 + 4 + i as i32 * 2;
+        put(buf, r.x as i32 + 4, y, k, bold(glow));
+        put(buf, r.x as i32 + 10, y, d, fg(theme::TEXT));
     }
 }
 

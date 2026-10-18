@@ -73,14 +73,20 @@ pub struct Rules {
     pub free_parking: bool,
     pub auctions: bool,
     pub go_bonus: bool,
+    /// The landing from a doubles throw (the one that earns another throw)
+    /// is free: no rent there, and no buying either. Missing from older
+    /// saves, whose matches keep playing without it.
+    #[serde(default)]
+    pub double_free: bool,
 }
 
 impl Default for Rules {
     fn default() -> Self {
         Rules {
             free_parking: true,
-            auctions: false,
+            auctions: true,
             go_bonus: false,
+            double_free: true,
         }
     }
 }
@@ -215,6 +221,9 @@ pub enum Event {
     Move { player: u8, from: u8, to: u8, steps: i8, passed_go: bool },
     Salary { player: u8, amount: i64 },
     GoToJail { player: u8, from: u8, three_doubles: bool },
+    /// Landed on a property from a doubles throw with the house rule on:
+    /// no rent (owned) or no buying (unowned).
+    FreeLanding { player: u8, pos: u8, unowned: bool },
     LeftJail { player: u8, how: LeaveHow },
     JailFail { player: u8, attempt: u8 },
     Card { player: u8, deck: DeckKind, card: u8 },
@@ -257,6 +266,8 @@ pub enum Action {
     Pay,
     SkipPayment,
     Bankrupt,
+    /// The human goes bankrupt but keeps watching the bots play it out.
+    BankruptWatch,
     EndTurn,
     Build(u8),
     Sell(u8),
@@ -316,6 +327,10 @@ pub struct Game {
     pub rolloff: Vec<Vec<(u8, u8, u8)>>,
     pub winner: Option<u8>,
     pub forced_used: bool,
+    /// The current move came from a doubles throw under the
+    /// `double_free` rule.
+    #[serde(default)]
+    pub free_landing: bool,
     /// The match ends as soon as the human is out.
     pub ends_with_human: bool,
     #[serde(skip)]
@@ -398,6 +413,7 @@ impl Game {
             rolloff: rounds,
             winner: None,
             forced_used: false,
+            free_landing: false,
             ends_with_human,
             record: false,
             events: Vec::new(),
@@ -836,6 +852,7 @@ impl Game {
 
     fn decide(&mut self, who: u8, action: Action) -> Result<(), &'static str> {
         let phase = self.phase.clone();
+        let watch = action == Action::BankruptWatch;
         let w = who as usize;
         match (phase, action) {
             (Phase::PreRoll, Action::Roll) => {
@@ -967,9 +984,12 @@ impl Game {
                 self.transfer(&p);
                 self.resume();
             }
-            (Phase::Debt(p), Action::Bankrupt) => {
+            (Phase::Debt(p), Action::Bankrupt | Action::BankruptWatch) => {
                 if self.players[w].cash + self.raisable(who) >= p.amount {
                     return Err("you can still raise the money");
+                }
+                if watch && self.is_human(who) {
+                    self.ends_with_human = false;
                 }
                 self.queue.pop_front();
                 self.go_bankrupt(who, p.to);
@@ -1005,6 +1025,7 @@ impl Game {
             self.human_turns += 1;
         }
         self.doubles = 0;
+        self.free_landing = false;
         self.manage_count = 0;
         self.trades_this_turn = 0;
         self.after = After::PostRoll;
@@ -1051,6 +1072,7 @@ impl Game {
         let w = p as usize;
         let steps = a + b;
         if self.players[w].in_jail {
+            self.free_landing = false;
             if a == b {
                 self.doubles = 0;
                 self.release(p, LeaveHow::Doubles);
@@ -1084,6 +1106,7 @@ impl Game {
         } else {
             self.doubles = 0;
         }
+        self.free_landing = a == b && self.rules.double_free;
         self.move_by(p, steps, LandMode::Normal);
     }
 
@@ -1144,8 +1167,16 @@ impl Game {
             Kind::Street | Kind::Railroad | Kind::Utility => {
                 let prop = self.props[pos as usize];
                 match prop.owner {
+                    None if self.free_landing => {
+                        self.emit(Event::FreeLanding { player: p, pos, unowned: true });
+                        self.resume();
+                    }
                     None => self.phase = Phase::Buy { pos },
                     Some(o) if o == p || prop.mortgaged => self.resume(),
+                    Some(_) if self.free_landing => {
+                        self.emit(Event::FreeLanding { player: p, pos, unowned: false });
+                        self.resume();
+                    }
                     Some(o) => {
                         let dice = if mode == LandMode::CardUtility {
                             let (a, b) = self.roll_dice(p, DiceWhy::Utility);
@@ -1474,8 +1505,7 @@ impl Game {
                 Ok(())
             }
             Action::Counter(t) => {
-                let max = if self.is_human(who) { config::MAX_TRADE_DEPTH } else { 1 };
-                if offer.depth + 1 > max {
+                if offer.depth + 1 > config::MAX_TRADE_DEPTH {
                     return Err("no more counter-offers on this trade");
                 }
                 if t.from != who || t.to != offer.trade.from {
@@ -1640,6 +1670,22 @@ impl Game {
                 let peak = &mut self.peak_nw[p as usize];
                 *peak = (*peak).max(nw);
             }
+        }
+    }
+
+    /// Whether the human went bankrupt and is watching the bots finish.
+    pub fn spectating(&self) -> bool {
+        !self.ends_with_human && self.players.iter().any(|p| p.bot.is_none() && p.bankrupt)
+    }
+
+    /// Stops watching: the match ends here (as the loss it already is).
+    pub fn stop_spectating(&mut self) {
+        if self.spectating() && self.phase != Phase::GameOver {
+            self.winner = None;
+            self.phase = Phase::GameOver;
+            self.pending_trade = None;
+            self.queue.clear();
+            self.emit(Event::GameOver { winner: None });
         }
     }
 

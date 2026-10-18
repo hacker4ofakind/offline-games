@@ -127,6 +127,19 @@ impl BoardLayout {
         Cell { x, y, w, h }
     }
 
+    /// The middle of a cell.
+    pub fn cell_center(&self, pos: u8) -> (i32, i32) {
+        let c = self.cell(pos);
+        (c.x + c.w / 2, c.y + c.h / 2)
+    }
+
+    /// Where a jailed piece sits, behind the bars (first slot).
+    pub fn jail_slot(&self) -> (i32, i32) {
+        let c = self.cell(JAIL);
+        let pad = ((c.h - 7) / 2).max(0);
+        (c.x + c.w - 9, c.y + pad + 2)
+    }
+
     /// The open middle of the board.
     pub fn center(&self) -> Rect {
         Rect::new(
@@ -157,6 +170,8 @@ pub struct BoardDraw<'a> {
     pub fade: Vec<f32>,
     pub t: f32,
     pub show_pot: bool,
+    /// A seat drawn elsewhere this frame (flying to jail).
+    pub hidden: Option<u8>,
 }
 
 fn fill(buf: &mut Buffer, c: Cell, bg: Color) {
@@ -443,7 +458,7 @@ fn draw_pieces(buf: &mut Buffer, l: &BoardLayout, d: &BoardDraw) {
         let seat = seat as u8;
         let pl = &d.view.players[seat as usize];
         let fade = d.fade.get(seat as usize).copied().unwrap_or(0.0);
-        if fade >= 1.0 {
+        if fade >= 1.0 || d.hidden == Some(seat) {
             continue;
         }
         if pl.in_jail && pos == JAIL && !lifted {

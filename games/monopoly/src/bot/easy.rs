@@ -1,6 +1,7 @@
 //! Easy: buys whatever it can afford, keeps almost no reserve, builds late
 //! and haphazardly, hardly ever trades, and about a quarter of the time just
-//! does something silly.
+//! does something silly. Trades are the exception: it judges them like
+//! Medium does (so a fair deal is always taken) but haggles harder.
 
 use super::Brain;
 use super::common::{self, group_of};
@@ -15,7 +16,7 @@ fn silly(brain: &mut Brain) -> bool {
 
 pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
     if let Some(offer) = &g.pending_trade {
-        return respond(brain, g, me, offer);
+        return respond(g, me, offer);
     }
     let cash = g.players[me as usize].cash;
     match &g.phase {
@@ -97,7 +98,7 @@ fn manage(brain: &mut Brain, g: &Game, me: u8) -> Option<Action> {
     None
 }
 
-/// Offers a bit over face value for something random it fancies.
+/// Now and then makes a fair offer for something it has a foot in.
 fn random_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
     let wanted: Vec<u8> = board::ownables()
         .filter(|&p| {
@@ -113,27 +114,16 @@ fn random_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
     let owner = g.props[pos as usize].owner?;
     let mut t = Trade::new(me, owner);
     t.get = vec![pos];
-    t.give_cash = (board::price(pos) as f64 * (1.0 + 0.3 * brain.rng.unit())) as i64 / 10 * 10;
+    common::make_fair(g, &mut t);
     (t.give_cash <= g.players[me as usize].cash - 100
+        && common::trade_gain(g, &t, me) >= 0.0
         && t.validate(g).is_ok()
         && !g.recently_rejected(&t, 30))
     .then_some(t)
 }
 
-fn respond(brain: &mut Brain, g: &Game, _me: u8, offer: &TradeOffer) -> Action {
-    let t = &offer.trade;
-    let give = t.face_received() as f64; // what the proposer receives = what I give
-    let get = t.face_given() as f64;
-    let wanted = give * (0.9 + 0.3 * brain.rng.unit());
-    if get >= wanted && !silly(brain) {
-        return Action::Accept;
-    }
-    if offer.depth == 0 && brain.rng.chance(0.1) {
-        let mut c = t.reversed();
-        c.get_cash += ((give - get).max(0.0) * 1.25) as i64 / 10 * 10 + 20;
-        if c.validate(g).is_ok() {
-            return Action::Counter(c);
-        }
-    }
-    Action::Reject
+/// Same reckoning as Medium, but a beginner haggles harder.
+fn respond(g: &Game, me: u8, offer: &TradeOffer) -> Action {
+    let gain = common::trade_gain(g, &offer.trade, me);
+    common::haggle(g, me, offer, gain, (gain.abs() * 0.35).max(40.0))
 }

@@ -118,6 +118,10 @@ fn describe_raw(e: &Event, b: BoardKind, skin: Option<usize>) -> Vec<Seg> {
             let why = if *three_doubles { " rolled three doubles: off to jail!" } else { " goes to jail!" };
             vec![who(*player, skin), (why.into(), theme::RED)]
         }
+        Event::FreeLanding { player, pos, unowned } => {
+            let what = if *unowned { ": doubles, so no buying it" } else { ": doubles, so no rent" };
+            vec![who(*player, skin), dim(" lands on "), place(b, *pos), gold(what)]
+        }
         Event::LeftJail { player, how } => {
             let how = match how {
                 LeaveHow::Paid => format!(" pays {} and leaves jail", m(crate::config::JAIL_FINE)),

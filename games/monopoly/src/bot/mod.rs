@@ -23,6 +23,10 @@ pub struct Brain {
     auction_limit: Option<(u32, u8, i64)>,
     /// Turn in which this bot last looked for trades with each player.
     trade_looked: Vec<u32>,
+    /// Hard's break-even for deals it is haggling over: (deal without the
+    /// cash, turn, net cash it needs). Keeps its answers consistent within
+    /// a negotiation instead of re-rolling the Monte Carlo each time.
+    haggle_memo: Vec<(u64, u32, i64)>,
 }
 
 impl Brain {
@@ -33,6 +37,7 @@ impl Brain {
             rollouts: config::HARD_ROLLOUTS,
             auction_limit: None,
             trade_looked: vec![0; 8],
+            haggle_memo: Vec::new(),
         }
     }
 
@@ -132,10 +137,125 @@ mod tests {
                     free_parking: seed % 2 == 0,
                     auctions: seed % 3 != 0,
                     go_bonus: seed == 1,
+                    double_free: seed != 2,
                 };
                 simulate(seats, rules, seed + 10 * i as u64, 600, 16);
             }
         }
+    }
+
+    use crate::game::trade::{Trade, TradeOffer};
+    use crate::game::{BotKind as K, HUMAN};
+
+    /// You (seat 0) against an Easy (1), a Medium (2) and a Hard (3) bot.
+    fn table() -> Game {
+        let mut g = Game::new(5, vec![None, Some(K::Easy), Some(K::Medium), Some(K::Hard)], Rules::default(), vec![1500; 4]);
+        g.turn_idx = g.order.iter().position(|&p| p == HUMAN).unwrap();
+        g.phase = Phase::PreRoll;
+        g
+    }
+
+    fn brain(g: &Game, bot: u8) -> Brain {
+        let mut b = Brain::new(g.players[bot as usize].bot.unwrap(), 9);
+        b.rollouts = 48;
+        b
+    }
+
+    fn answer_with(b: &mut Brain, g: &mut Game, t: Trade, depth: u8) -> Action {
+        let bot = t.to;
+        g.pending_trade = Some(TradeOffer { trade: t, depth });
+        decide(b, g, bot)
+    }
+
+    fn answer(g: &mut Game, t: Trade, depth: u8) -> Action {
+        let mut b = brain(g, t.to);
+        answer_with(&mut b, g, t, depth)
+    }
+
+    #[test]
+    fn bots_take_a_deal_that_favours_them() {
+        for bot in [1u8, 2] {
+            let mut g = table();
+            g.players[0].cards.push(crate::game::cards::DeckKind::Chance);
+            let mut t = Trade::new(HUMAN, bot);
+            t.give_cards = 1;
+            t.get_cash = 47;
+            assert_eq!(answer(&mut g, t, 0), Action::Accept, "bot {bot}: a 50 card for 47");
+        }
+    }
+
+    #[test]
+    fn haggling_meets_in_the_middle() {
+        for bot in [1u8, 2, 3] {
+            let mut g = table();
+            g.props[39].owner = Some(bot);
+            let mut offer = Trade::new(HUMAN, bot);
+            offer.get = vec![39];
+            offer.give_cash = 200;
+            let mut depth = 0;
+            let mut done = false;
+            let mut b = brain(&g, bot);
+            // You keep splitting the difference with each counter.
+            while depth <= crate::config::MAX_TRADE_DEPTH {
+                match answer_with(&mut b, &mut g, offer.clone(), depth) {
+                    Action::Accept => {
+                        done = true;
+                        break;
+                    }
+                    Action::Counter(c) => {
+                        assert!(c.get_cash > offer.give_cash, "bot {bot} asks for more, not less");
+                        let mid = (offer.give_cash + c.get_cash) / 2 / 10 * 10;
+                        offer.give_cash = mid.max(offer.give_cash + 10);
+                        depth += 2;
+                    }
+                    a => panic!("bot {bot} gave up haggling: {a:?} at depth {depth}"),
+                }
+            }
+            assert!(done, "bot {bot} never settled");
+            assert!(offer.give_cash >= 360, "bot {bot} sold Boardwalk for {}", offer.give_cash);
+        }
+    }
+
+    #[test]
+    fn same_offer_same_answer() {
+        for bot in [1u8, 2, 3] {
+            let mut g = table();
+            g.props[24].owner = Some(bot);
+            let mut b = brain(&g, bot);
+            let mut t = Trade::new(HUMAN, bot);
+            t.get = vec![24];
+            t.give_cash = 250;
+            let first = answer_with(&mut b, &mut g, t.clone(), 0);
+            for _ in 0..5 {
+                assert_eq!(answer_with(&mut b, &mut g, t.clone(), 0), first, "bot {bot}");
+            }
+        }
+    }
+
+    #[test]
+    fn bots_pay_for_their_own_sets_as_they_charge_for_yours() {
+        let mut g = table();
+        // Medium has two oranges, you have the third.
+        g.props[16].owner = Some(2);
+        g.props[18].owner = Some(2);
+        g.props[19].owner = Some(HUMAN);
+        g.turn_idx = g.order.iter().position(|&p| p == 2).unwrap();
+        let mut brain = Brain::new(K::Medium, 3);
+        let Action::Propose(t, false) = decide(&mut brain, &g, 2) else { panic!("no offer") };
+        assert_eq!(t.get, vec![19]);
+        let paid = t.give_cash - t.get_cash + t.give.iter().map(|&p| crate::game::board::price(p)).sum::<i64>();
+        // And what it would charge you for the same favour, the other way round.
+        let mut g2 = table();
+        g2.props[16].owner = Some(HUMAN);
+        g2.props[18].owner = Some(HUMAN);
+        g2.props[19].owner = Some(2);
+        let mut ask = Trade::new(HUMAN, 2);
+        ask.get = vec![19];
+        ask.give_cash = 200;
+        let Action::Counter(c) = answer(&mut g2, ask, 0) else { panic!() };
+        let charged = c.get_cash;
+        assert!(paid > 300, "offers a premium, not the bare price: {paid}");
+        assert!((paid - charged).abs() <= charged / 3, "pays {paid} but charges {charged}");
     }
 
     /// Hard beats Medium beats Easy.

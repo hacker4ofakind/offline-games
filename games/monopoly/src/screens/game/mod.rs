@@ -113,7 +113,8 @@ pub struct GameScreen {
     /// Roll-off rounds whose dice sound has played.
     rolloff_sounded: usize,
     log_scroll: usize,
-    bankrupt_confirm: Option<Instant>,
+    /// Asking how to go bankrupt: end now, or watch the rest.
+    bankrupt_choice: bool,
     auction_bid: i64,
     auction_pos: Option<(u32, u8)>,
     last_frame: Instant,
@@ -169,7 +170,7 @@ impl GameScreen {
             rolloff_start: now,
             rolloff_sounded: 0,
             log_scroll: 0,
-            bankrupt_confirm: None,
+            bankrupt_choice: false,
             auction_bid: 0,
             auction_pos: None,
             last_frame: now,
@@ -222,11 +223,12 @@ impl GameScreen {
         {
             return false;
         }
+        // While you watch from the sidelines any turn boundary will do.
         match self.time_up_at {
             Some((owner, turn)) => {
-                g.turn_no > turn && (g.current() == HUMAN || owner == HUMAN)
+                g.turn_no > turn && (g.current() == HUMAN || owner == HUMAN || g.spectating())
             }
-            None => g.current() == HUMAN,
+            None => g.current() == HUMAN || g.spectating(),
         }
     }
 
@@ -459,7 +461,7 @@ impl GameScreen {
             }
             Event::Dice { .. } => config::DICE_TUMBLE_MS + 220,
             Event::Move { steps, .. } => steps.unsigned_abs() as u64 * config::HOP_MS + 120,
-            Event::GoToJail { .. } => 800,
+            Event::GoToJail { .. } => config::JAIL_FLIGHT_MS,
             Event::Card { .. } => config::CARD_FLIP_MS + config::CARD_READ_MS,
             Event::Bought { .. } | Event::Collected { .. } | Event::Skipped { .. } => config::BEAT_MS * 2,
             Event::Paid { kind: crate::game::PayKind::Rent, .. } => config::BEAT_MS * 2,
@@ -553,7 +555,7 @@ impl GameScreen {
             Event::TurnStart { player } => {
                 self.banner_at = now;
                 self.fresh_turn = Some(step.turn_no_hint());
-                self.bankrupt_confirm = None;
+                self.bankrupt_choice = false;
                 if *player == HUMAN {
                     self.ff_turn = None;
                 }
@@ -793,6 +795,33 @@ impl GameScreen {
         let now = s.now;
         let m = s.save.current_match.as_ref().unwrap();
         let g = &m.game;
+        if self.bankrupt_choice {
+            match k.code {
+                KeyCode::Char('b' | 'B') => {
+                    self.bankrupt_choice = false;
+                    self.act(s, Action::Bankrupt);
+                }
+                KeyCode::Char('s' | 'S') => {
+                    self.bankrupt_choice = false;
+                    if self.act(s, Action::BankruptWatch) {
+                        self.say("You're out. Watching the bots play it out: E ends it any time.", theme::DIM, now);
+                    }
+                }
+                KeyCode::Esc => {
+                    self.bankrupt_choice = false;
+                    s.play(Sfx::Click);
+                }
+                _ => {}
+            }
+            return;
+        }
+        if g.spectating() && matches!(k.code, KeyCode::Char('e' | 'E')) {
+            self.worker.cancel();
+            let m = s.save.current_match.as_mut().unwrap();
+            m.game.stop_spectating();
+            s.persist();
+            return;
+        }
         match k.code {
             KeyCode::Esc => {
                 s.play(Sfx::Click);
@@ -934,11 +963,9 @@ impl GameScreen {
                 KeyCode::Char('b' | 'B') => {
                     if me.cash + g.raisable(HUMAN) >= p.amount {
                         self.nope("You can still raise the money: press A or P.", now);
-                    } else if self.bankrupt_confirm.is_some_and(|at| elapsed_ms(at, now) < 4_000) {
-                        self.act(s, Action::Bankrupt);
                     } else {
-                        self.bankrupt_confirm = Some(now);
-                        self.say("Press B again to declare bankruptcy and end the match.", theme::RED, now);
+                        self.bankrupt_choice = true;
+                        s.play(Sfx::Click);
                     }
                 }
                 _ => {}

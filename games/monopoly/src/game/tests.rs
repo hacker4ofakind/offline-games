@@ -233,6 +233,7 @@ fn bankruptcy_to_the_bank_returns_everything() {
 #[test]
 fn the_match_ends_when_the_human_goes_bankrupt() {
     let mut g = game();
+    g.rules.double_free = false;
     give(&mut g, 1, &[39]);
     g.props[39].houses = 5;
     g.players[0].cash = 100;
@@ -472,10 +473,21 @@ fn counter_offers_have_a_limit() {
     let mut c2 = c.reversed();
     c2.give_cash = 20;
     g.apply(0, Action::Counter(c2.clone())).unwrap();
-    assert!(g.apply(1, Action::Counter(c)).is_err(), "bots only counter once");
-    g.apply(1, Action::Reject).unwrap();
+    // Back and forth until the limit, then only yes or no.
+    let mut last = c2.clone();
+    for depth in 3..=config::MAX_TRADE_DEPTH {
+        let who = g.actor().unwrap();
+        let mut next = last.reversed();
+        next.give_cash = 10 * depth as i64;
+        next.get_cash = 0;
+        g.apply(who, Action::Counter(next.clone())).unwrap();
+        last = next;
+    }
+    let who = g.actor().unwrap();
+    assert!(g.apply(who, Action::Counter(last.reversed())).is_err(), "no counters past the limit");
+    g.apply(who, Action::Reject).unwrap();
     assert!(g.pending_trade.is_none());
-    assert!(g.recently_rejected(&c2, 5));
+    assert!(g.recently_rejected(&last, 5));
 }
 
 #[test]
@@ -515,6 +527,7 @@ fn auctions() {
 #[test]
 fn no_auctions_rule_keeps_it_with_the_bank() {
     let mut g = game();
+    g.rules.auctions = false;
     set_turn(&mut g, 1);
     g.players[1].pos = 34;
     g.resolve_roll(1, 1, 2);
@@ -561,4 +574,89 @@ fn rolloff_orders_everyone() {
             "the first player rolled highest in the first round"
         );
     }
+}
+
+#[test]
+fn no_rent_or_buying_on_a_doubles_landing() {
+    let mut g = game();
+    assert!(g.rules.double_free && g.rules.auctions, "the defaults");
+    give(&mut g, 2, &[8]);
+    set_turn(&mut g, 1);
+    g.players[1].pos = 4;
+    g.resolve_roll(1, 2, 2); // doubles onto Vermont, owned by 2
+    assert_eq!(g.players[1].cash, 1500, "no rent on the doubles landing");
+    assert_eq!(g.phase, Phase::PostRoll);
+    g.apply(1, Action::EndTurn).unwrap();
+    assert_eq!(g.phase, Phase::PreRoll, "still rolls again");
+    g.resolve_roll(1, 1, 2); // onto Jail/visiting? 8 + 3 = 11: unowned
+    assert!(matches!(g.phase, Phase::Buy { pos: 11 }), "a normal throw can buy");
+
+    // Unowned on doubles: no buying, no auction.
+    let mut g = game();
+    set_turn(&mut g, 1);
+    g.players[1].pos = 1;
+    g.resolve_roll(1, 1, 1); // 3: Baltic, unowned
+    assert_eq!(g.props[3].owner, None);
+    assert_eq!(g.phase, Phase::PostRoll);
+
+    // A second doubles is free too; the plain throw after it pays.
+    let mut g = game();
+    give(&mut g, 2, &[6, 8, 9]);
+    set_turn(&mut g, 1);
+    g.players[1].pos = 2;
+    g.resolve_roll(1, 2, 2); // 6
+    g.apply(1, Action::EndTurn).unwrap();
+    g.resolve_roll(1, 1, 1); // 8
+    assert_eq!(g.players[1].cash, 1500);
+    g.apply(1, Action::EndTurn).unwrap();
+    g.resolve_roll(1, 0, 1); // 9, not doubles
+    assert_eq!(g.players[1].cash, 1500 - 16, "pays the doubled bare rent");
+
+    // Taxes are still due, and with the rule off rent is too.
+    let mut g = game();
+    set_turn(&mut g, 1);
+    g.players[1].pos = 2;
+    g.resolve_roll(1, 1, 1); // Income Tax
+    assert_eq!(g.players[1].cash, 1300);
+    let mut g = game();
+    g.rules.double_free = false;
+    give(&mut g, 2, &[8]);
+    set_turn(&mut g, 1);
+    g.players[1].pos = 4;
+    g.resolve_roll(1, 2, 2);
+    assert_eq!(g.players[1].cash, 1500 - 6);
+}
+
+#[test]
+fn leaving_jail_on_doubles_still_pays() {
+    let mut g = game();
+    give(&mut g, 2, &[14]);
+    set_turn(&mut g, 1);
+    g.players[1].in_jail = true;
+    g.players[1].pos = JAIL;
+    g.resolve_roll(1, 2, 2); // out of jail onto 14, no extra throw
+    assert_eq!(g.players[1].cash, 1500 - 12);
+}
+
+#[test]
+fn going_bankrupt_and_watching() {
+    let mut g = game();
+    give(&mut g, 1, &[39]);
+    g.props[39].houses = 5;
+    g.players[0].cash = 100;
+    set_turn(&mut g, 0);
+    g.players[0].pos = 37;
+    g.resolve_roll(0, 1, 1);
+    g.queue.clear();
+    g.free_landing = false;
+    let p = Payment { from: 0, to: Payee::Player(1), amount: 2000, kind: PayKind::Rent, pos: 39 };
+    g.queue.push_back(p.clone());
+    g.phase = Phase::Debt(p);
+    g.apply(0, Action::BankruptWatch).unwrap();
+    assert!(!g.is_over(), "the bots play on");
+    assert!(g.spectating());
+    assert_ne!(g.current(), 0);
+    g.stop_spectating();
+    assert!(g.is_over());
+    assert_eq!(g.winner, None);
 }

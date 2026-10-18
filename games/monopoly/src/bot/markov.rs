@@ -174,10 +174,12 @@ fn solve(strategy: JailStrategy) -> ([f64; 40], f64) {
 }
 
 /// Every way the next turn can go from `pos`, as (total rent paid, chance).
-/// `rent(square, dice total, mode)` is what landing there would cost.
+/// `rent(square, dice total, mode)` is what landing there would cost; with
+/// `double_free` a property reached by a doubles throw costs nothing.
 pub fn next_turn_costs(
     pos: u8,
     in_jail: bool,
+    double_free: bool,
     rent: &dyn Fn(u8, u8, LandMode) -> i64,
 ) -> Vec<(i64, f64)> {
     let mut out = Vec::new();
@@ -199,6 +201,7 @@ pub fn next_turn_costs(
         d: u8,
         acc: i64,
         p: f64,
+        free: bool,
         rent: &dyn Fn(u8, u8, LandMode) -> i64,
         out: &mut Vec<(i64, f64)>,
     ) {
@@ -217,9 +220,10 @@ pub fn next_turn_costs(
                         out.push((acc, r));
                         continue;
                     }
-                    let cost = acc + rent(sq, a + b, mode);
+                    let here = if free && a == b && board::is_ownable(sq) { 0 } else { rent(sq, a + b, mode) };
+                    let cost = acc + here;
                     if a == b {
-                        go(sq, d + 1, cost, r, rent, out);
+                        go(sq, d + 1, cost, r, free, rent, out);
                     } else {
                         out.push((cost, r));
                     }
@@ -227,7 +231,7 @@ pub fn next_turn_costs(
             }
         }
     }
-    go(pos, 0, 0, 1.0, rent, &mut out);
+    go(pos, 0, 0, 1.0, double_free, rent, &mut out);
     out
 }
 
@@ -291,7 +295,7 @@ mod tests {
     #[test]
     fn turn_costs_are_a_distribution() {
         let rent = |sq: u8, _d: u8, _m: LandMode| if sq == 24 { 100 } else { 0 };
-        let out = next_turn_costs(14, false, &rent);
+        let out = next_turn_costs(14, false, false, &rent);
         let total: f64 = out.iter().map(|o| o.1).sum();
         assert!((total - 1.0).abs() < 1e-9);
         // Illinois is 10 away from 14: 3/36 of the first throw, plus a bit.
@@ -299,7 +303,7 @@ mod tests {
         assert!((0.085..0.12).contains(&p_hit), "{p_hit}");
         assert_eq!(quantile(out.clone(), 0.5), 0);
         assert_eq!(quantile(out, 0.05), 100);
-        let jail = next_turn_costs(10, true, &rent);
+        let jail = next_turn_costs(10, true, false, &rent);
         let total: f64 = jail.iter().map(|o| o.1).sum();
         assert!((total - 1.0).abs() < 1e-9);
     }

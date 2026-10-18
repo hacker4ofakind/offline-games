@@ -55,7 +55,7 @@ fn income(g: &Game, me: u8, pos: u8, houses: u8) -> f64 {
 
 pub fn reserve(g: &Game, me: u8) -> i64 {
     let pl = &g.players[me as usize];
-    let outcomes = markov::next_turn_costs(pl.pos, pl.in_jail, &|sq, d, mode| {
+    let outcomes = markov::next_turn_costs(pl.pos, pl.in_jail, g.rules.double_free, &|sq, d, mode| {
         common::landing_cost(g, me, sq, d, mode)
     });
     let worst = markov::quantile(outcomes, config::HARD_RISK);
@@ -111,7 +111,7 @@ fn leave_jail(g: &Game, me: u8) -> bool {
         return true;
     }
     // Late game: stay put unless the board outside is harmless.
-    let danger: f64 = markov::next_turn_costs(JAIL, false, &|sq, d, mode| {
+    let danger: f64 = markov::next_turn_costs(JAIL, false, g.rules.double_free, &|sq, d, mode| {
         common::landing_cost(g, me, sq, d, mode)
     })
     .iter()
@@ -235,13 +235,10 @@ fn manage(g: &Game, me: u8, reserve: i64) -> Option<Action> {
         .map(Action::Unmortgage)
 }
 
-/// Whether the other side might plausibly take it.
+/// Whether the other side might plausibly take it, by the same reckoning
+/// the other bots use: no lowballing.
 fn plausible(g: &Game, t: &Trade) -> bool {
-    let partner = t.to;
-    match g.players[partner as usize].bot {
-        Some(crate::game::BotKind::Medium) => common::trade_gain(g, t, partner) > -150.0,
-        _ => t.face_given() as f64 >= t.face_received() as f64 * 0.85,
-    }
+    common::trade_gain(g, t, t.to) >= 0.0
 }
 
 fn find_trade(brain: &mut Brain, g: &Game, me: u8, reserve: i64) -> Option<Trade> {
@@ -250,22 +247,15 @@ fn find_trade(brain: &mut Brain, g: &Game, me: u8, reserve: i64) -> Option<Trade
     let mut targets: Vec<u8> = common::opponents(g, me).collect();
     targets.retain(|&o| !brain.looked_recently(g, o, config::HARD_TRADE_COOLDOWN));
     for owner in targets {
-        let mut candidates: Vec<Trade> = Vec::new();
-        // Buy the piece that completes one of my sets.
+        let mut shapes: Vec<Trade> = Vec::new();
+        // Buy the piece that completes one of my sets, for cash or a swap.
         for (want, o) in common::set_completers(g, me) {
             if o != owner || !common::tradeable(g, want) {
                 continue;
             }
-            let price = board::price(want);
-            for mult in [1.0, 1.6, 2.4] {
-                let c = (price as f64 * mult) as i64 / 10 * 10;
-                if c <= spare {
-                    let mut t = Trade::new(me, owner);
-                    t.get = vec![want];
-                    t.give_cash = c;
-                    candidates.push(t);
-                }
-            }
+            let mut t = Trade::new(me, owner);
+            t.get = vec![want];
+            shapes.push(t);
             for q in board::ownables() {
                 if g.props[q as usize].owner == Some(me)
                     && common::tradeable(g, q)
@@ -275,33 +265,39 @@ fn find_trade(brain: &mut Brain, g: &Game, me: u8, reserve: i64) -> Option<Trade
                     let mut t = Trade::new(me, owner);
                     t.give = vec![q];
                     t.get = vec![want];
-                    t.give_cash = (price - board::price(q)).max(0).min(spare.max(0));
-                    candidates.push(t);
+                    shapes.push(t);
                 }
             }
         }
-        // Sell them the piece they need, at a price.
+        // Sell them the piece they need.
         for (have, o) in common::set_completers(g, owner) {
-            if o != me || !common::tradeable(g, have) {
-                continue;
-            }
-            let their_cash = g.players[owner as usize].cash;
-            for mult in [2.0, 3.0] {
-                let c = ((board::price(have) as f64 * mult) as i64).min(their_cash - 50) / 10 * 10;
-                if c > board::price(have) {
-                    let mut t = Trade::new(me, owner);
-                    t.give = vec![have];
-                    t.get_cash = c;
-                    candidates.push(t);
-                }
+            if o == me && common::tradeable(g, have) {
+                let mut t = Trade::new(me, owner);
+                t.give = vec![have];
+                shapes.push(t);
             }
         }
-        candidates.retain(|t| t.validate(g).is_ok() && !g.recently_rejected(t, 60) && plausible(g, t));
+        // Each shape at a fair price, and a little more generous.
+        let mut candidates: Vec<Trade> = Vec::new();
+        for shape in shapes {
+            let mut fair = shape.clone();
+            common::make_fair(g, &mut fair);
+            let mut kind = fair.clone();
+            common::shift_cash(&mut kind, owner, 100);
+            candidates.push(fair);
+            candidates.push(kind);
+        }
+        candidates.retain(|t| {
+            t.give_cash <= spare.max(0)
+                && t.validate(g).is_ok()
+                && !g.recently_rejected(t, 60)
+                && plausible(g, t)
+        });
         if candidates.is_empty() {
             continue;
         }
         brain.trade_looked[owner as usize] = g.turn_no;
-        // Keep the batch small: the plausible ones that look best on paper.
+        // Keep the batch small: the ones that look best on paper.
         candidates.sort_by(|a, b| common::trade_gain(g, b, me).total_cmp(&common::trade_gain(g, a, me)));
         candidates.truncate(5);
         let mut variants = vec![Variant::Base];
@@ -316,37 +312,71 @@ fn find_trade(brain: &mut Brain, g: &Game, me: u8, reserve: i64) -> Option<Trade
     None
 }
 
-fn respond(brain: &mut Brain, g: &Game, me: u8, offer: &TradeOffer) -> Action {
-    let t = &offer.trade;
-    if common::trade_gain(g, t, me) < -2000.0 {
-        return Action::Reject;
+/// The deal apart from its cash, as seen by `me` (the side answering).
+fn deal_key(t: &Trade) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut give = t.give.clone();
+    let mut get = t.get.clone();
+    give.sort();
+    get.sort();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (t.from, t.to, give, get, t.give_cards, t.get_cards).hash(&mut h);
+    h.finish()
+}
+
+/// Net cash `me` (the answering side, `t.to`) receives.
+fn net_cash(t: &Trade) -> i64 {
+    t.give_cash - t.get_cash
+}
+
+/// How much more net cash than this offer gives it the Hard bot needs to be
+/// better off (negative: it would take less). Measured once per deal by
+/// Monte Carlo at several cash levels, fitted with a straight line so small
+/// differences in noise can't flip its answer, then remembered.
+fn shortfall(brain: &mut Brain, g: &Game, me: u8, t: &Trade) -> Option<i64> {
+    let key = deal_key(t);
+    brain.haggle_memo.retain(|m| g.turn_no.saturating_sub(m.1) < 4);
+    if let Some(&(_, _, need)) = brain.haggle_memo.iter().find(|m| m.0 == key) {
+        return Some(need - net_cash(t));
     }
-    let mut variants = vec![Variant::Base, Variant::Trade(t.clone())];
-    let mut asks = Vec::new();
-    if offer.depth == 0 {
-        let their_cash = g.players[t.from as usize].cash - t.give_cash;
-        for extra in [50, 150, 300, 600] {
-            if extra <= their_cash {
-                let mut more = t.clone();
-                more.give_cash += extra;
-                asks.push(more.clone());
-                variants.push(Variant::Trade(more));
-            }
+    let mut extras = Vec::new();
+    let mut variants = vec![Variant::Base];
+    for e in [-300i64, -100, 0, 100, 300, 600] {
+        let mut c = t.reversed();
+        common::shift_cash(&mut c, me, e);
+        if c.validate(g).is_ok() {
+            extras.push(e as f64);
+            variants.push(Variant::Trade(c));
         }
+    }
+    if extras.is_empty() {
+        return None;
     }
     let vals = rollout::evaluate(g, me, &variants, brain.rollouts, brain.rng.next_u64());
-    if vals[1] - vals[0] > config::HARD_TRADE_EDGE {
-        return Action::Accept;
+    let deltas: Vec<f64> = vals[1..].iter().map(|v| v - vals[0]).collect();
+    let n = extras.len() as f64;
+    let (mx, my) = (extras.iter().sum::<f64>() / n, deltas.iter().sum::<f64>() / n);
+    let var: f64 = extras.iter().map(|x| (x - mx).powi(2)).sum();
+    let cov: f64 = extras.iter().zip(&deltas).map(|(x, y)| (x - mx) * (y - my)).sum();
+    // Win chance per dollar; never let noise make money worthless.
+    let slope = if var > 0.0 { (cov / var).max(1.0 / 20_000.0) } else { 1.0 / 3_000.0 };
+    let at_zero = my - slope * mx;
+    let short = ((config::HARD_TRADE_EDGE - at_zero) / slope).ceil() as i64;
+    brain.haggle_memo.push((key, g.turn_no, net_cash(t) + short));
+    Some(short)
+}
+
+fn respond(brain: &mut Brain, g: &Game, me: u8, offer: &TradeOffer) -> Action {
+    let t = &offer.trade;
+    if common::trade_gain(g, t, me) < -2500.0 {
+        return Action::Reject;
     }
-    for (i, more) in asks.iter().enumerate() {
-        if vals[2 + i] - vals[0] > config::HARD_TRADE_EDGE {
-            let counter = more.reversed();
-            if counter.validate(g).is_ok() {
-                return Action::Counter(counter);
-            }
-        }
-    }
-    Action::Reject
+    let Some(short) = shortfall(brain, g, me, t) else {
+        return Action::Reject;
+    };
+    // The same rules as everyone: take it at break-even, otherwise ask for
+    // the shortfall plus a margin that halves each round.
+    common::haggle(g, me, offer, -(short as f64), (short.abs() as f64 * 0.15).max(20.0))
 }
 
 /// The most worth paying: the highest price at which winning the property

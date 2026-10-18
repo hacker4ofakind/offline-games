@@ -88,9 +88,8 @@ pub const BANK_HOUSES: u8 = 32;
 pub const BANK_HOTELS: u8 = 12;
 /// Lifting a mortgage costs the mortgage value plus this percentage.
 pub const MORTGAGE_INTEREST_PCT: i64 = 10;
-/// How many counter-offers a trade may go through (a bot only counters a
-/// fresh offer; you may counter a bot's counter once more).
-pub const MAX_TRADE_DEPTH: u8 = 2;
+/// How many counter-offers a trade may go through, back and forth.
+pub const MAX_TRADE_DEPTH: u8 = 8;
 /// Bots propose at most this many trades in one turn.
 pub const BOT_TRADES_PER_TURN: u8 = 1;
 /// Safety cap on build/sell/mortgage actions a bot may take in one turn.
@@ -168,6 +167,8 @@ pub const SET_SWEEP_MS: u64 = 1400;
 pub const BUILD_POP_MS: u64 = 600;
 pub const BANKRUPT_FADE_MS: u64 = 1200;
 pub const GO_FLASH_MS: u64 = 700;
+/// A piece flying across the board to jail.
+pub const JAIL_FLIGHT_MS: u64 = 1_400;
 pub const ROLLOFF_ROUND_MS: u64 = 1600;
 /// Delay before each bot action at Normal speed.
 pub const BOT_THINK_MS: u64 = 650;

@@ -1,7 +1,7 @@
 //! Helpers every bot uses: set bookkeeping, portfolio values, debts.
 
 use crate::game::board::{self, Group, Kind};
-use crate::game::trade::Trade;
+use crate::game::trade::{Trade, TradeOffer};
 use crate::game::{Action, Game, LandMode, Payment};
 
 /// Rough desirability of a colour group (orange and red land most often and
@@ -92,7 +92,78 @@ pub fn trade_gain(g: &Game, t: &Trade, who: u8) -> f64 {
     };
     let (fee_from, fee_to) = t.fees(g);
     let fee = if who == t.from { fee_from } else { fee_to };
-    portfolio(&after, who) - portfolio(&before, who) + (cash - fee) as f64 + cards as f64 * 40.0
+    portfolio(&after, who) - portfolio(&before, who)
+        + (cash - fee) as f64
+        + cards as f64 * crate::config::JAIL_CARD_FACE_VALUE as f64
+}
+
+/// How much a bot wants the other side to come out ahead in an offer it
+/// makes, by its own reckoning: a little sweetener so fair deals get taken.
+pub const SWEETENER: f64 = 25.0;
+
+/// Moves `extra` worth of cash towards `who` (negative: away from them):
+/// first by cutting what they pay, then by paying them more.
+pub fn shift_cash(t: &mut Trade, who: u8, extra: i64) {
+    let (pays, gets) = if who == t.from {
+        (&mut t.give_cash, &mut t.get_cash)
+    } else {
+        (&mut t.get_cash, &mut t.give_cash)
+    };
+    if extra >= 0 {
+        let cut = extra.min(*pays);
+        *pays -= cut;
+        *gets += extra - cut;
+    } else {
+        let e = -extra;
+        let cut = e.min(*gets);
+        *gets -= cut;
+        *pays += e - cut;
+    }
+}
+
+pub fn round10_up(x: f64) -> i64 {
+    (x / 10.0).ceil() as i64 * 10
+}
+
+/// Sets the cash in an offer `me` makes so the partner gains `SWEETENER`
+/// by `trade_gain`. This is the same reckoning bots use when they answer
+/// offers, so a bot pays the premium for a set it completes, just as it
+/// charges one for a set it gives away.
+pub fn make_fair(g: &Game, t: &mut Trade) {
+    let partner = t.to;
+    let gain = trade_gain(g, t, partner);
+    let extra = round10_up(SWEETENER - gain);
+    shift_cash(t, partner, extra);
+}
+
+/// Answers an offer by a value that moves one-for-one with cash. Anything
+/// at or above break-even is accepted, every time. Below it, the bot asks
+/// for the shortfall plus a margin that halves with each round of haggling,
+/// so meeting it halfway works. Once haggling is under way it also lets a
+/// small difference go, as people do to close a deal.
+pub fn haggle(g: &Game, me: u8, offer: &TradeOffer, gain: f64, margin: f64) -> Action {
+    let t = &offer.trade;
+    let tolerance = if offer.depth >= 1 {
+        (0.08 * (t.face_given() + t.face_received()) as f64).max(15.0)
+    } else {
+        0.0
+    };
+    if gain >= -tolerance {
+        return Action::Accept;
+    }
+    if offer.depth + 1 > crate::config::MAX_TRADE_DEPTH {
+        return Action::Reject;
+    }
+    let shrink = 0.5f64.powi((offer.depth / 2) as i32);
+    let need = -gain;
+    for ask in [round10_up(need + (margin * shrink).max(10.0)), round10_up(need)] {
+        let mut c = offer.trade.reversed();
+        shift_cash(&mut c, me, ask);
+        if c.validate(g).is_ok() {
+            return Action::Counter(c);
+        }
+    }
+    Action::Reject
 }
 
 /// Positions where `me` could put a building right now.

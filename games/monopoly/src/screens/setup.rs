@@ -67,14 +67,15 @@ impl SetupScreen {
                 self.moved_at = s.now;
                 self.focus = 0;
             }
-            KeyCode::Up | KeyCode::Char('k') => self.focus = (self.focus + 3) % 4,
-            KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.focus = (self.focus + 1) % 4,
+            KeyCode::Up | KeyCode::Char('k') => self.focus = (self.focus + 4) % 5,
+            KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.focus = (self.focus + 1) % 5,
             KeyCode::Char(' ') | KeyCode::Left | KeyCode::Right if self.focus > 0 => {
                 s.play(Sfx::Click);
                 match self.focus {
                     1 => self.rules.free_parking = !self.rules.free_parking,
                     2 => self.rules.auctions = !self.rules.auctions,
-                    _ => self.rules.go_bonus = !self.rules.go_bonus,
+                    3 => self.rules.go_bonus = !self.rules.go_bonus,
+                    _ => self.rules.double_free = !self.rules.double_free,
                 }
             }
             KeyCode::Esc | KeyCode::Backspace => {
@@ -180,13 +181,14 @@ impl SetupScreen {
         let ry = top + 24;
         let rw = 104i32;
         let rx = c.x as i32 + (c.width as i32 - rw) / 2;
-        let rr = Rect::new(rx as u16, ry as u16, rw as u16, 8);
+        let rr = Rect::new(rx as u16, ry as u16, rw as u16, 9);
         ui::panel(buf, rr, if self.focus > 0 { theme::GOLD } else { theme::PANEL }, Some(("HOUSE RULES FOR THIS MATCH", theme::TEXT)), None);
         let go_rule = format!("{} for landing exactly on GO", b.money(config::GO_LANDING_SALARY));
         let rules = [
             (self.rules.free_parking, "Free Parking jackpot", "taxes and card fines go into a pot for whoever lands there"),
             (!self.rules.auctions, "No auctions", "a declined property just stays with the bank"),
             (self.rules.go_bonus, go_rule.as_str(), ""),
+            (self.rules.double_free, "No rent on doubles", "landing from a doubles throw costs nothing, but you can't buy there"),
         ];
         for (i, (on, name, info)) in rules.iter().enumerate() {
             let y = ry + 2 + i as i32;
@@ -209,12 +211,12 @@ impl SetupScreen {
         } else {
             ("No Head Start owned (the shop sells them).".to_string(), theme::FAINT)
         };
-        put(buf, rx + 4, ry + 6, &extra.0, fg(extra.1));
+        put(buf, rx + 4, ry + 7, &extra.0, fg(extra.1));
         if let Some(m) = &s.save.current_match {
             put_centered(
                 buf,
                 c,
-                ry + 9,
+                ry + 10,
                 &format!(
                     "You have a saved {} match (round {}): starting a new one counts it as a loss.",
                     m.difficulty.name(),

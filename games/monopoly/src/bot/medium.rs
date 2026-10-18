@@ -1,6 +1,7 @@
 //! Medium: rule-of-thumb property values (set completion, colour tiers), a
 //! sensible cash reserve, building up to three houses, and fair one-for-one
-//! swaps that complete sets.
+//! swaps that complete sets, paying the same premium for its own sets that it
+//! charges for other people's.
 
 use super::Brain;
 use super::common::{self, group_of, tier};
@@ -114,19 +115,22 @@ fn manage(g: &Game, me: u8, reserve: i64) -> Option<Action> {
         .map(Action::Unmortgage)
 }
 
-/// One-for-one: the property that completes my set for one of mine, ideally
-/// one that completes theirs, with cash evening out the prices.
+/// For the property that completes one of its sets: a one-for-one swap
+/// (ideally a piece that completes the partner's set too), or a straight
+/// purchase, with the cash set so the deal is fair by its own reckoning.
 fn swap_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
+    let spare = g.players[me as usize].cash - reserve(g, me);
     for (want, owner) in common::set_completers(g, me) {
         if !common::tradeable(g, want) || brain.looked_recently(g, owner, config::MEDIUM_TRADE_COOLDOWN) {
             continue;
         }
+        brain.trade_looked[owner as usize] = g.turn_no;
         let theirs: Vec<u8> = common::set_completers(g, owner)
             .into_iter()
             .filter(|&(p, o)| o == me && common::tradeable(g, p))
             .map(|(p, _)| p)
             .collect();
-        let candidates: Vec<u8> = if theirs.is_empty() {
+        let mut gives: Vec<Option<u8>> = if theirs.is_empty() {
             // Otherwise something from a group they already have a foot in.
             board::ownables()
                 .filter(|&p| {
@@ -136,27 +140,28 @@ fn swap_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
                         && group_of(p) != group_of(want)
                         && g.owned_in_group(owner, group_of(p)) > 0
                 })
+                .map(Some)
                 .collect()
         } else {
-            theirs
+            theirs.into_iter().map(Some).collect()
         };
-        let Some(&give) = candidates
-            .iter()
-            .min_by_key(|&&p| (board::price(p) - board::price(want)).abs())
-        else {
-            continue;
-        };
-        brain.trade_looked[owner as usize] = g.turn_no;
-        let mut t = Trade::new(me, owner);
-        t.give = vec![give];
-        t.get = vec![want];
-        let diff = board::price(want) - board::price(give);
-        if diff > 0 {
-            t.give_cash = diff;
-        } else {
-            t.get_cash = -diff;
-        }
-        if t.validate(g).is_ok() && !g.recently_rejected(&t, 40) {
+        gives.push(None);
+        let best = gives
+            .into_iter()
+            .filter_map(|give| {
+                let mut t = Trade::new(me, owner);
+                t.give = give.into_iter().collect();
+                t.get = vec![want];
+                common::make_fair(g, &mut t);
+                let mine = common::trade_gain(g, &t, me);
+                (mine >= common::SWEETENER
+                    && t.give_cash <= spare
+                    && t.validate(g).is_ok()
+                    && !g.recently_rejected(&t, 40))
+                .then_some((mine, t))
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, t)) = best {
             return Some(t);
         }
     }
@@ -164,18 +169,6 @@ fn swap_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
 }
 
 fn respond(g: &Game, me: u8, offer: &TradeOffer) -> Action {
-    let t = &offer.trade;
-    let gain = common::trade_gain(g, t, me);
-    if gain >= 0.0 {
-        return Action::Accept;
-    }
-    // Close enough: ask for the difference in cash.
-    if offer.depth == 0 && gain > -400.0 {
-        let mut c = t.reversed();
-        c.get_cash += ((-gain).ceil() as i64 + 9) / 10 * 10;
-        if c.validate(g).is_ok() {
-            return Action::Counter(c);
-        }
-    }
-    Action::Reject
+    let gain = common::trade_gain(g, &offer.trade, me);
+    common::haggle(g, me, offer, gain, (gain.abs() * 0.2).max(20.0))
 }

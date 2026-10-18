@@ -184,12 +184,14 @@ fn snapshots() {
     key(&mut app, KeyCode::Left);
     key(&mut app, KeyCode::Down);
     key(&mut app, KeyCode::Down);
-    key(&mut app, KeyCode::Char(' ')); // auctions on
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Char(' ')); // 400 on GO on
     run_for(&mut app, 300);
     dump(&mut app, "match setup", &mut out);
     key(&mut app, KeyCode::Enter);
     assert!(matches!(app.screen, Screen::Game(_)));
-    assert!(m(&app).game.rules.auctions);
+    let rules = m(&app).game.rules;
+    assert!(rules.auctions && rules.double_free && rules.go_bonus && rules.free_parking);
     assert_eq!(m(&app).game.players[0].cash, 1800, "head start used");
     assert_eq!(app.s.save.profile.head_start_items, 0);
 
@@ -339,6 +341,12 @@ fn snapshots() {
     }
     run_until(&mut app, 5_000, idle);
     dump(&mut app, "debt", &mut out);
+    key(&mut app, KeyCode::Char('b'));
+    run_for(&mut app, 100);
+    dump(&mut app, "bankruptcy choice", &mut out);
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(gs(&app).test_mode(), "board", "Esc backs out, it doesn't pause");
+    assert!(matches!(m(&app).game.phase, Phase::Debt(_)));
 
     // An auction, your bid.
     {
@@ -363,6 +371,10 @@ fn snapshots() {
     dump(&mut app, "card flipping", &mut out);
     run_for(&mut app, 900);
     dump(&mut app, "card face up", &mut out);
+    run_until(&mut app, 5_000, idle);
+    inject(&mut app, Event::GoToJail { player: HUMAN, from: 30, three_doubles: false });
+    run_for(&mut app, 700);
+    dump(&mut app, "flying to jail", &mut out);
     run_until(&mut app, 5_000, idle);
     {
         let g = &mut mm(&mut app).game;
@@ -427,7 +439,7 @@ fn snapshots() {
     app.s.save.pomodoro.play_elapsed_ms = app.s.save.pomodoro.play_limit_ms;
     run_for(&mut app, 300);
     assert!(app.s.modal.is_none(), "you get to play this turn");
-    for _ in 0..30 {
+    for _ in 0..200 {
         if app.s.modal.is_some() {
             break;
         }
@@ -523,6 +535,32 @@ fn snapshots() {
     app.go(Screen::Results(ResultsScreen::new(reward, &app.s)));
     run_for(&mut app, 4_000);
     dump(&mut app, "results (loss)", &mut out);
+
+    // Go bankrupt and watch the bots finish, then stop watching.
+    app.start_match(Difficulty::Easy, Rules::default());
+    mm(&mut app).rolloff_shown = true;
+    assert!(play_until_your_turn(&mut app, 60_000));
+    {
+        let g = &mut mm(&mut app).game;
+        g.props[39].owner = Some(1);
+        g.props[39].houses = 5;
+        g.players[0].cash = 10;
+        let p = Payment { from: HUMAN, to: Payee::Player(1), amount: 2000, kind: PayKind::Rent, pos: 39 };
+        g.queue.clear();
+        g.queue.push_back(p.clone());
+        g.phase = Phase::Debt(p);
+        g.tokens.used_turn = Some(g.turn_no);
+    }
+    run_until(&mut app, 5_000, idle);
+    key(&mut app, KeyCode::Char('b'));
+    key(&mut app, KeyCode::Char('s'));
+    assert!(m(&app).game.spectating());
+    run_for(&mut app, 1_500);
+    dump(&mut app, "watching after bankruptcy", &mut out);
+    key(&mut app, KeyCode::Char('e'));
+    assert!(run_until(&mut app, 8_000, |a| matches!(a.screen, Screen::Results(_))));
+    run_for(&mut app, 4_000);
+    dump(&mut app, "results after watching", &mut out);
     let _ = LevelUp { level: 1, tokens: 0 };
 
     let path = std::env::var("SNAPSHOT_OUT").unwrap_or_else(|_| "snapshots.txt".into());

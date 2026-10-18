@@ -51,9 +51,15 @@ tokens. Double XP doubles all of it.
 
 **House rules**, chosen on the setup screen for each match: Free Parking
 jackpot (on by default: taxes and card fines go into a pot for whoever lands
-there), No auctions (on by default: a declined property stays with the bank;
-off means it's auctioned to everyone), and 400 for landing exactly on GO (off
-by default).
+there), No auctions (off by default, so a declined property is auctioned to
+everyone; on means it stays with the bank), 400 for landing exactly on GO (off
+by default), and No rent on doubles (on by default: where a doubles throw
+lands you, you pay no rent but can't buy either; the next throw counts as
+normal unless it's doubles too; taxes and cards still apply).
+
+**Bankruptcy**: when even selling everything can't cover a debt, `B` offers
+three choices: declare bankruptcy and end the match, declare bankruptcy and
+watch the bots play it out (`E` stops watching), or go back.
 
 **Boards** (Settings): US (Atlantic City, $), UK (London, £) and Mzansi (South
 Africa, M). Only the names and currency change; cards that name a space use
@@ -62,6 +68,12 @@ the chosen board's name for it.
 **Trading**: on your turn press `T` to offer any bot any mix of properties,
 cash and Get Out of Jail Free cards. Bots accept, reject or counter-offer, and
 they propose trades to you and to each other. Everything lands in the event log.
+Bots value a set the same way whoever completes it, so they pay a premium for
+the piece that completes theirs just as they charge one for yours. They take
+any deal that leaves them no worse off, the same deal always gets the same
+answer, and their counters ask a little more than they need, so meeting them
+partway works (up to 8 offers back and forth, and once haggling has started
+they let a small difference go).
 
 ## Tokens
 
@@ -94,7 +106,8 @@ The shop is closed during any break. All the numbers live in `src/config.rs`.
 
 * **Easy** buys whatever it can afford, keeps almost no cash back, builds late
   and haphazardly, rarely starts a trade, and makes a random poor choice about
-  a quarter of the time.
+  a quarter of the time (but never in trades: it haggles harder than the
+  others, yet takes any fair deal).
 * **Medium** values property by rules of thumb (completing sets, colour tiers),
   keeps a sensible reserve, builds up to three houses, and makes fair
   one-for-one swaps that complete sets.
@@ -107,10 +120,12 @@ The shop is closed during any break. All the numbers live in `src/config.rs`.
   early on but sits tight later. Trades, counter-offers and auction bids are
   judged by Monte Carlo: 256 parallel playouts (rayon) of the rest of the game
   with and without the deal, on the same dice, comparing its chance of
-  winning. It treats every opponent alike.
+  winning. For an offer it measures that at several cash levels, fits a
+  straight line to find its break-even, and remembers it, so it haggles
+  consistently. It treats every opponent alike.
 
-In 240 three-bot test games Hard won about 190, Medium about 36 and Easy about
-13 (see Tests).
+In 240 three-bot test games Hard won about 180, Medium about 47 and Easy about
+14 (see Tests).
 
 Bot speed (Settings, or the pause menu) is Normal, Fast or Instant; any key
 fast-forwards the current bot's turn.

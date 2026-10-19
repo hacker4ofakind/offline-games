@@ -1,8 +1,9 @@
 //! Helpers every bot uses: set bookkeeping, portfolio values, debts.
 
+use crate::config;
 use crate::game::board::{self, Group, Kind};
 use crate::game::trade::{Trade, TradeOffer};
-use crate::game::{Action, Game, LandMode, Payment};
+use crate::game::{Action, BotKind, Game, LandMode, Payment, Phase};
 
 /// Rough desirability of a colour group (orange and red land most often and
 /// have the best rent for the money).
@@ -164,6 +165,143 @@ pub fn haggle(g: &Game, me: u8, offer: &TradeOffer, gain: f64, margin: f64) -> A
         }
     }
     Action::Reject
+}
+
+/// How badly `who` needs cash right now: `None` when not in debt, else the
+/// index into the `DEBT_*` tables (1 = facing bankruptcy).
+pub fn distress(g: &Game, who: u8) -> Option<usize> {
+    let Phase::Debt(p) = &g.phase else { return None };
+    let cash = g.players[who as usize].cash;
+    if p.from != who || cash >= p.amount {
+        return None;
+    }
+    Some(usize::from(cash + g.raisable(who) < p.amount))
+}
+
+/// Net cash `who` receives in a trade.
+pub fn net_cash(t: &Trade, who: u8) -> i64 {
+    if who == t.from { t.get_cash - t.give_cash } else { t.give_cash - t.get_cash }
+}
+
+/// Face value of the properties and jail cards `who` hands over.
+fn assets_given(t: &Trade, who: u8) -> i64 {
+    let (props, cards) = if who == t.from { (&t.give, t.give_cards) } else { (&t.get, t.get_cards) };
+    props.iter().map(|&p| board::price(p)).sum::<i64>() + cards as i64 * config::JAIL_CARD_FACE_VALUE
+}
+
+/// How the situation changes what a deal is worth to `me`, in cash. In debt
+/// it values cash more, so it gives way a little (`submit`; Hard leaves that
+/// to its rollouts, which already see the debt). Against a partner in debt,
+/// Medium and Hard squeeze them for a discount, as people do.
+pub fn leverage(g: &Game, t: &Trade, me: u8, kind: BotKind, submit: bool) -> f64 {
+    let partner = if me == t.from { t.to } else { t.from };
+    let mut adj = 0.0;
+    if submit && let Some(d) = distress(g, me) {
+        adj += net_cash(t, me).max(0) as f64 * (config::DEBT_CASH_WEIGHT[d] - 1.0);
+    }
+    if kind != BotKind::Easy
+        && let Some(d) = distress(g, partner)
+    {
+        adj -= config::DEBT_SQUEEZE[d] * assets_given(t, partner) as f64;
+    }
+    adj
+}
+
+/// Offers to sell one of `me`'s properties for cash, best first. Each is
+/// priced at what the buyer should find fair, less `discount` x face value
+/// (and no more than the buyer has), and only ones `me` would take by its
+/// own reckoning with cash worth `weight` are kept. Deals that leave `me`
+/// able to reach `target` come first: in cash alone, or with `raisable` also
+/// counting what mortgaging and selling the rest could raise.
+pub fn cash_offers(g: &Game, me: u8, target: i64, raisable: bool, discount: f64, weight: f64, skip: &[u8]) -> Vec<Trade> {
+    let cash = g.players[me as usize].cash;
+    let mut v: Vec<(bool, f64, Trade)> = Vec::new();
+    for o in opponents(g, me).filter(|o| !skip.contains(o)) {
+        let budget = g.players[o as usize].cash / 10 * 10;
+        if budget <= 0 {
+            continue;
+        }
+        for p in board::ownables().filter(|&p| g.props[p as usize].owner == Some(me) && tradeable(g, p)) {
+            let mut t = Trade::new(me, o);
+            t.give = vec![p];
+            make_fair(g, &mut t);
+            if t.give_cash > 0 || t.get_cash <= 0 {
+                continue;
+            }
+            let fair = t.get_cash;
+            let mut reach = cash;
+            if raisable {
+                let lost = if g.props[p as usize].mortgaged { 0 } else { board::mortgage_value(p) };
+                reach += g.raisable(me) - lost;
+            }
+            // The discount, but never so deep that the sale stops reaching
+            // the target when the fair price would.
+            let discounted = fair - round10_up(discount * board::price(p) as f64);
+            let needed = round10_up((target - reach) as f64);
+            t.get_cash = discounted.max(needed.min(fair)).min(budget);
+            if t.get_cash <= 0 {
+                continue;
+            }
+            let mine = trade_gain(g, &t, me) + (weight - 1.0) * t.get_cash as f64;
+            if mine < 0.0 || t.validate(g).is_err() || g.recently_rejected(&t, 10) {
+                continue;
+            }
+            v.push((reach + t.get_cash >= target, mine, t));
+        }
+    }
+    v.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.total_cmp(&a.1)));
+    v.into_iter().map(|(_, _, t)| t).collect()
+}
+
+/// In debt: an offer that sells something for cash (at a discount, it needs
+/// the money), if one would help. Facing bankruptcy any sale that saves it
+/// will do; otherwise only one that covers the debt, else it mortgages.
+pub fn debt_offers(g: &Game, me: u8, p: &Payment) -> Vec<Trade> {
+    let Some(d) = distress(g, me) else { return Vec::new() };
+    if g.crisis_trades(me) >= config::BOT_CRISIS_TRADES {
+        return Vec::new();
+    }
+    let broke = d == 1;
+    let offers = cash_offers(g, me, p.amount, broke, config::DEBT_OFFER_DISCOUNT[d], config::DEBT_CASH_WEIGHT[d], &[]);
+    let covers = |t: &Trade| {
+        let mut reach = g.players[me as usize].cash + t.get_cash;
+        if broke {
+            let lost: i64 = t.give.iter().filter(|&&q| !g.props[q as usize].mortgaged).map(|&q| board::mortgage_value(q)).sum();
+            reach += g.raisable(me) - lost;
+        }
+        reach >= p.amount
+    };
+    offers.into_iter().filter(covers).collect()
+}
+
+/// Mid-auction, short of cash for a property worth `worth` to it: sell
+/// something at a fair price to a player who is out of the bidding (never
+/// fund a rival bidder), enough to bid on.
+pub fn auction_offer(g: &Game, me: u8, worth: i64) -> Option<Trade> {
+    let Phase::Auction(a) = &g.phase else { return None };
+    let cash = g.players[me as usize].cash;
+    let budget = cash + loose_mortgage_value(g, me);
+    let want = a.high + 10;
+    if worth < want + 30 || budget >= want + 50 || g.crisis_trades(me) >= config::BOT_CRISIS_TRADES {
+        return None;
+    }
+    let rivals: Vec<u8> = a.bidders.iter().copied().filter(|&b| b != me).collect();
+    cash_offers(g, me, want + 50 - loose_mortgage_value(g, me), false, 0.0, 1.0, &rivals)
+        .into_iter()
+        .find(|t| cash + t.get_cash + loose_mortgage_value(g, me) >= want + 50)
+}
+
+/// A bid in an auction for up to `limit`, mortgaging loose property first
+/// when the bid needs more cash than it has (keeping `keep` in hand).
+pub fn bid_or_raise(g: &Game, me: u8, limit: i64, keep: i64) -> Option<Action> {
+    let Phase::Auction(a) = &g.phase else { return None };
+    let cash = g.players[me as usize].cash;
+    let budget = cash - keep + loose_mortgage_value(g, me);
+    let bid = next_bid(a.high, limit.min(budget))?;
+    if bid <= cash - keep {
+        return Some(Action::Bid(bid));
+    }
+    mortgage_loose_for(g, me, bid + keep)
 }
 
 /// Positions where `me` could put a building right now.

@@ -8,7 +8,7 @@ use super::common::{self, group_of, tier};
 use crate::config;
 use crate::game::board;
 use crate::game::trade::{Trade, TradeOffer};
-use crate::game::{Action, Game, Phase};
+use crate::game::{Action, BotKind, Game, Phase};
 
 pub fn reserve(g: &Game, me: u8) -> i64 {
     (config::MEDIUM_BASE_RESERVE + common::max_opponent_rent(g, me) * 3 / 10)
@@ -57,13 +57,19 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
         }
         Phase::Auction(a) => {
             let worth = (value(g, me, a.pos) * 0.85) as i64;
-            match common::next_bid(a.high, worth.min(cash - 50)) {
-                Some(bid) => Action::Bid(bid),
+            if let Some(act) = common::bid_or_raise(g, me, worth, 50) {
+                return act;
+            }
+            match common::auction_offer(g, me, worth) {
+                Some(t) => Action::Propose(t, false),
                 None => Action::Pass,
             }
         }
         Phase::Pay(_) => Action::Pay,
-        Phase::Debt(p) => common::settle_debt(g, me, p),
+        Phase::Debt(p) => match common::debt_offers(g, me, p).into_iter().next() {
+            Some(t) => Action::Propose(t, false),
+            None => common::settle_debt(g, me, p),
+        },
         Phase::PostRoll => manage(g, me, reserve).unwrap_or(Action::EndTurn),
         Phase::GameOver => Action::EndTurn,
     }
@@ -169,6 +175,7 @@ fn swap_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
 }
 
 fn respond(g: &Game, me: u8, offer: &TradeOffer) -> Action {
-    let gain = common::trade_gain(g, &offer.trade, me);
+    let t = &offer.trade;
+    let gain = common::trade_gain(g, t, me) + common::leverage(g, t, me, BotKind::Medium, true);
     common::haggle(g, me, offer, gain, (gain.abs() * 0.2).max(20.0))
 }

@@ -185,6 +185,9 @@ fn snapshots() {
     key(&mut app, KeyCode::Down);
     key(&mut app, KeyCode::Down);
     key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Left); // still picks the table
+    key(&mut app, KeyCode::Right);
     key(&mut app, KeyCode::Char(' ')); // 400 on GO on
     run_for(&mut app, 300);
     dump(&mut app, "match setup", &mut out);
@@ -192,6 +195,7 @@ fn snapshots() {
     assert!(matches!(app.screen, Screen::Game(_)));
     let rules = m(&app).game.rules;
     assert!(rules.auctions && rules.double_free && rules.go_bonus && rules.free_parking);
+    assert!(!rules.auction_to_lander);
     assert_eq!(m(&app).game.players[0].cash, 1800, "head start used");
     assert_eq!(app.s.save.profile.head_start_items, 0);
 

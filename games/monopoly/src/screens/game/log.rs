@@ -163,6 +163,7 @@ fn describe_raw(e: &Event, b: BoardKind, skin: Option<usize>) -> Vec<Seg> {
         Event::Collected { player, amount, why } => match why {
             CollectWhy::Card => vec![who(*player, skin), t(" collects "), (m(*amount), theme::GREEN)],
             CollectWhy::Pot => vec![who(*player, skin), gold(" wins the Free Parking jackpot: "), (m(*amount), theme::GREEN)],
+            CollectWhy::Auction => vec![who(*player, skin), t(" collects "), (m(*amount), theme::GREEN), dim(" from the auction")],
         },
         Event::Skipped { player, amount, .. } => {
             vec![who(*player, skin), gold(format!(" skips paying {} with a token", m(*amount)))]

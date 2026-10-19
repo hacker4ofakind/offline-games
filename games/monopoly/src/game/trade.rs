@@ -1,7 +1,7 @@
 //! Trades: any mix of properties, cash and Get Out of Jail Free cards.
 
 use super::board;
-use super::{Game, Payee, PayKind};
+use super::{Game, Payee, PayKind, Phase};
 use crate::config;
 use serde::{Deserialize, Serialize};
 
@@ -129,10 +129,17 @@ impl Trade {
             return Err("not enough jail cards");
         }
         let (fee_a, fee_b) = self.fees(g);
-        if a.cash - self.give_cash + self.get_cash < fee_a
-            || b.cash - self.get_cash + self.give_cash < fee_b
-        {
+        let after_a = a.cash - self.give_cash + self.get_cash - fee_a;
+        let after_b = b.cash - self.get_cash + self.give_cash - fee_b;
+        if after_a < 0 || after_b < 0 {
             return Err("can't afford the mortgage interest");
+        }
+        // Mid-auction the top bidder must still be able to pay their bid.
+        if let Phase::Auction(au) = &g.phase
+            && let Some(l) = au.leader
+            && ((l == self.from && after_a < au.high) || (l == self.to && after_b < au.high))
+        {
+            return Err("the top bidder must keep enough cash for their bid");
         }
         Ok(())
     }

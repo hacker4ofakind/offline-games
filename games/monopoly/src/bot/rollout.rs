@@ -8,7 +8,7 @@ use super::markov::{self, JailStrategy};
 use crate::config;
 use crate::game::board;
 use crate::game::trade::Trade;
-use crate::game::{Game, Phase};
+use crate::game::{Action, Game, Phase};
 use rayon::prelude::*;
 
 #[derive(Clone, Debug)]
@@ -61,6 +61,15 @@ fn run_one(g: &Game, me: u8, v: &Variant, seed: u64) -> f64 {
             }
         }
         Variant::Award { pos, who, price } => {
+            // Mortgage loose property to cover the bid, as the bots do.
+            while sim.players[*who as usize].cash < *price {
+                let Some(Action::Mortgage(q)) = super::common::mortgage_loose_for(&sim, *who, *price) else {
+                    break;
+                };
+                if !sim.sim_mortgage(*who, q) {
+                    break;
+                }
+            }
             if !sim.sim_award(*pos, Some(*who), *price) {
                 return run_one(g, me, &Variant::Base, seed);
             }

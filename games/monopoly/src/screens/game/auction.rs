@@ -17,8 +17,8 @@ pub fn key(k: KeyEvent, bid: &mut i64, a: &Auction, cash: i64) -> Option<Action>
     match k.code {
         KeyCode::Up | KeyCode::Char('+' | '=') => *bid += 10,
         KeyCode::Down | KeyCode::Char('-') => *bid -= 10,
-        KeyCode::PageUp => *bid += 100,
-        KeyCode::PageDown => *bid -= 100,
+        KeyCode::PageUp | KeyCode::Right => *bid += 100,
+        KeyCode::PageDown | KeyCode::Left => *bid -= 100,
         KeyCode::Char(c @ '0'..='9') => {
             let d = c as i64 - '0' as i64;
             *bid = if *bid >= 100_000 { d } else { *bid * 10 + d };
@@ -73,8 +73,9 @@ pub fn render(buf: &mut Buffer, area: Rect, m: &Match, s: &Services, a: &Auction
     if my_turn {
         put(buf, tx, row + 1, "Your bid:", fg(theme::TEXT).bg(bg));
         put(buf, tx + 10, row + 1, &format!("[ {} ]", b.money(bid)), bold(glow).bg(bg));
-        put(buf, tx, row + 3, "↑↓ ±10  PgUp/PgDn ±100  0-9 type", fg(theme::DIM).bg(bg));
+        put(buf, tx, row + 3, "↑↓ ±10  ←→ ±100  0-9 type", fg(theme::DIM).bg(bg));
         put(buf, tx, row + 4, "Enter bid   N drop out", fg(theme::DIM).bg(bg));
+        put(buf, tx, row + 5, "P mortgage   T trade", fg(theme::DIM).bg(bg));
     } else if a.bidders.contains(&HUMAN) {
         put(buf, tx, row + 1, "Waiting for the others ...", fg(theme::DIM).bg(bg));
     } else {

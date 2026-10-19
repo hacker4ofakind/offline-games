@@ -138,6 +138,7 @@ mod tests {
                     auctions: seed % 3 != 0,
                     go_bonus: seed == 1,
                     double_free: seed != 2,
+                    auction_to_lander: seed == 2,
                 };
                 simulate(seats, rules, seed + 10 * i as u64, 600, 16);
             }
@@ -256,6 +257,72 @@ mod tests {
         let charged = c.get_cash;
         assert!(paid > 300, "offers a premium, not the bare price: {paid}");
         assert!((paid - charged).abs() <= charged / 3, "pays {paid} but charges {charged}");
+    }
+
+    fn in_debt(g: &mut Game, who: u8, cash: i64, amount: i64) {
+        g.players[who as usize].cash = cash;
+        g.turn_idx = g.order.iter().position(|&p| p == who).unwrap();
+        let p = crate::game::Payment { from: who, to: crate::game::Payee::Bank, amount, kind: crate::game::PayKind::Tax, pos: 4 };
+        g.queue.push_back(p.clone());
+        g.phase = Phase::Debt(p);
+    }
+
+    #[test]
+    fn medium_squeezes_you_when_you_owe_money() {
+        let offer = || {
+            let mut t = Trade::new(HUMAN, 2);
+            t.give = vec![39];
+            t.get_cash = 380;
+            t
+        };
+        let mut g = table();
+        g.props[39].owner = Some(HUMAN);
+        assert_eq!(answer(&mut g, offer(), 0), Action::Accept, "a fair price normally");
+        // Owing more than the bank would give you: Medium knows you're desperate.
+        in_debt(&mut g, HUMAN, 100, 500);
+        let Action::Counter(c) = answer(&mut g, offer(), 0) else { panic!("should haggle") };
+        assert!(c.give_cash < 380, "pays you less: {}", c.give_cash);
+        // Easy doesn't play that game.
+        let mut t = offer();
+        t.to = 1;
+        assert_eq!(answer(&mut g, t, 0), Action::Accept);
+    }
+
+    #[test]
+    fn bots_in_debt_give_way_and_offer_to_sell() {
+        let ask = || {
+            let mut t = Trade::new(HUMAN, 2);
+            t.get = vec![39];
+            t.give_cash = 350;
+            t
+        };
+        let mut g = table();
+        g.props[39].owner = Some(2);
+        assert!(matches!(answer(&mut g, ask(), 0), Action::Counter(_)), "wants more normally");
+        // Medium owes 200 and could only mortgage: cash is worth more now.
+        in_debt(&mut g, 2, 100, 200);
+        assert_eq!(answer(&mut g, ask(), 0), Action::Accept);
+        // Facing bankruptcy, it offers its property for cash itself.
+        let mut g = table();
+        g.props[39].owner = Some(2);
+        g.props[39].mortgaged = true;
+        in_debt(&mut g, 2, 0, 300);
+        let mut b = brain(&g, 2);
+        let Action::Propose(t, false) = decide(&mut b, &g, 2) else { panic!("no offer") };
+        assert_eq!((t.give.clone(), t.get_cash >= 300), (vec![39], true), "{t:?}");
+    }
+
+    #[test]
+    fn bots_mortgage_to_bid() {
+        let mut g = table();
+        g.props[1].owner = Some(2);
+        g.props[39].owner = Some(2);
+        g.players[2].cash = 100;
+        g.phase = Phase::Auction(crate::game::Auction { pos: 37, high: 80, leader: Some(1), bidders: vec![2, 1], turn: 0 });
+        let mut b = brain(&g, 2);
+        assert_eq!(decide(&mut b, &g, 2), Action::Mortgage(1), "the cheapest loose property");
+        g.apply(2, Action::Mortgage(1)).unwrap();
+        assert!(matches!(decide(&mut b, &g, 2), Action::Mortgage(39) | Action::Bid(_)));
     }
 
     /// Hard beats Medium beats Easy.

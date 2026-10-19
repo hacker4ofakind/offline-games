@@ -92,6 +92,20 @@ pub const MORTGAGE_INTEREST_PCT: i64 = 10;
 pub const MAX_TRADE_DEPTH: u8 = 8;
 /// Bots propose at most this many trades in one turn.
 pub const BOT_TRADES_PER_TURN: u8 = 1;
+/// And at most this many in each auction or debt (offers to raise cash).
+pub const BOT_CRISIS_TRADES: u8 = 2;
+
+// ---- Leverage in trades -----------------------------------------------------------
+// Indexed [0] = owes money it can still raise, [1] = can't raise it even by
+// selling everything to the bank.
+/// What a dollar is worth to a bot in debt (it gives way a little for cash).
+pub const DEBT_CASH_WEIGHT: [f64; 2] = [1.3, 1.8];
+/// How far below a fair price a bot in debt offers its property, as a
+/// fraction of face value.
+pub const DEBT_OFFER_DISCOUNT: [f64; 2] = [0.1, 0.2];
+/// The discount Medium and Hard demand, as a fraction of the face value of
+/// what a player in debt hands over (they know you need the money).
+pub const DEBT_SQUEEZE: [f64; 2] = [0.2, 0.35];
 /// Safety cap on build/sell/mortgage actions a bot may take in one turn.
 pub const BOT_MANAGE_CAP: u32 = 40;
 

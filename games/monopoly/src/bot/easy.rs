@@ -8,7 +8,7 @@ use super::common::{self, group_of};
 use crate::config;
 use crate::game::board;
 use crate::game::trade::{Trade, TradeOffer};
-use crate::game::{Action, Game, Phase};
+use crate::game::{Action, BotKind, Game, Phase};
 
 fn silly(brain: &mut Brain) -> bool {
     brain.rng.chance(config::EASY_RANDOM_CHOICE)
@@ -68,7 +68,16 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             }
         }
         Phase::Pay(_) => Action::Pay,
-        Phase::Debt(p) => common::settle_debt(g, me, p),
+        Phase::Debt(p) => {
+            // A beginner only thinks of selling to someone when it's that
+            // or bankruptcy.
+            if common::distress(g, me) == Some(1)
+                && let Some(t) = common::debt_offers(g, me, p).into_iter().next()
+            {
+                return Action::Propose(t, false);
+            }
+            common::settle_debt(g, me, p)
+        }
         Phase::PostRoll => manage(brain, g, me).unwrap_or(Action::EndTurn),
         Phase::GameOver => Action::EndTurn,
     }
@@ -124,6 +133,7 @@ fn random_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
 
 /// Same reckoning as Medium, but a beginner haggles harder.
 fn respond(g: &Game, me: u8, offer: &TradeOffer) -> Action {
-    let gain = common::trade_gain(g, &offer.trade, me);
+    let t = &offer.trade;
+    let gain = common::trade_gain(g, t, me) + common::leverage(g, t, me, BotKind::Easy, true);
     common::haggle(g, me, offer, gain, (gain.abs() * 0.35).max(40.0))
 }

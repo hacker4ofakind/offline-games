@@ -660,7 +660,7 @@ impl GameScreen {
                 let m = s.save.current_match.as_ref().unwrap();
                 let money = s.save.settings.board.money(*amount);
                 let _ = m;
-                self.say(format!("You owe {money}: sell or mortgage (P, or A to auto-raise)"), theme::RED, now);
+                self.say(format!("You owe {money}: sell, mortgage or trade (P, A to auto-raise, T)"), theme::RED, now);
             }
             Event::Bankrupt { player, .. } => {
                 if let Some(slot) = self.bankrupt_at.get_mut(*player as usize) {
@@ -822,12 +822,18 @@ impl GameScreen {
             s.persist();
             return;
         }
+        // On your bid PgUp/PgDn change the bid instead of scrolling the log.
+        let bidding = self.idle()
+            && g.pending_trade.is_none()
+            && g.actor() == Some(HUMAN)
+            && matches!(g.phase, Phase::Auction(_));
         match k.code {
             KeyCode::Esc => {
                 s.play(Sfx::Click);
                 self.mode = Mode::Pause(0);
                 return;
             }
+            KeyCode::PageUp | KeyCode::PageDown if bidding => {}
             KeyCode::PageUp => {
                 self.log_scroll += 5;
                 return;
@@ -888,7 +894,7 @@ impl GameScreen {
         let me = &g.players[HUMAN as usize];
         let phase = g.phase.clone();
         let open_props = matches!(k.code, KeyCode::Char('p' | 'P'));
-        if open_props && !matches!(phase, Phase::Auction(_)) {
+        if open_props {
             let start = match &phase {
                 Phase::Buy { pos } => *pos,
                 _ => me.pos,
@@ -941,7 +947,9 @@ impl GameScreen {
                 _ => {}
             },
             Phase::Auction(a) => {
-                if let Some(action) = auction::key(k, &mut self.auction_bid, &a, me.cash) {
+                if matches!(k.code, KeyCode::Char('t' | 'T')) {
+                    self.open_trade(s);
+                } else if let Some(action) = auction::key(k, &mut self.auction_bid, &a, me.cash) {
                     self.act(s, action);
                 }
             }
@@ -958,6 +966,7 @@ impl GameScreen {
                     self.act(s, Action::Pay);
                 }
                 KeyCode::Char('a' | 'A') => self.auto_raise(s),
+                KeyCode::Char('t' | 'T') => self.open_trade(s),
                 KeyCode::Char('s' | 'S') if p.kind.skippable() => self.skip_payment(s),
                 KeyCode::Char('w' | 'W') if p.kind.skippable() => self.offer_wait(s),
                 KeyCode::Char('b' | 'B') => {
@@ -1024,7 +1033,7 @@ impl GameScreen {
     fn open_trade(&mut self, s: &mut Services) {
         let m = s.save.current_match.as_ref().unwrap();
         if !m.game.can_propose(HUMAN) {
-            self.nope("You can trade at the start or end of your turn.", s.now);
+            self.nope("You can trade on your turn, on your bid in an auction, or while you owe money.", s.now);
             return;
         }
         let forced = s.save.profile.forced_trade_items > 0 && !m.game.forced_used;

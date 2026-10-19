@@ -131,12 +131,12 @@ impl TradeEditor {
             KeyCode::Esc => return Outcome::Close,
             KeyCode::Up | KeyCode::Char('k') => self.row = (self.row + rows.len() - 1) % rows.len(),
             KeyCode::Down | KeyCode::Char('j') => self.row = (self.row + 1) % rows.len(),
-            KeyCode::Left | KeyCode::Right | KeyCode::Tab => {
+            KeyCode::Left | KeyCode::Right => {
                 self.col = 1 - self.col;
                 self.row = self.row.min(self.rows(g, self.col).len() - 1);
             }
-            KeyCode::PageUp | KeyCode::Char('[') => self.switch_partner(g, -1),
-            KeyCode::PageDown | KeyCode::Char(']') => self.switch_partner(g, 1),
+            KeyCode::BackTab | KeyCode::Char('[') => self.switch_partner(g, -1),
+            KeyCode::Tab | KeyCode::Char(']') => self.switch_partner(g, 1),
             KeyCode::Char(c @ '0'..='9') if row == Row::Cash => {
                 let d = c as i64 - '0' as i64;
                 if *cash < 100_000 {
@@ -208,7 +208,7 @@ impl TradeEditor {
             tx += label.chars().count() as i32 + 2;
         }
         if self.counter.is_none() {
-            put(buf, tx + 1, y, "PgUp/PgDn to switch", fg(theme::FAINT));
+            put(buf, tx + 1, y, "Tab to switch", fg(theme::FAINT));
         }
         y += 2;
 
@@ -316,6 +316,7 @@ impl TradeEditor {
             &[
                 ("↑↓", "choose"),
                 ("←→", "side"),
+                ("Tab", "player"),
                 ("Space", "toggle"),
                 ("0-9 +/-", "cash"),
                 ("Enter", if self.counter.is_some() { "send counter" } else { "send offer" }),

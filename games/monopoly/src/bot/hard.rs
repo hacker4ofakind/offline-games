@@ -19,7 +19,7 @@ use super::rollout::{self, Variant};
 use crate::config;
 use crate::game::board::{self, Group, Kind, JAIL};
 use crate::game::trade::{Trade, TradeOffer};
-use crate::game::{Action, Game, LandMode, Phase};
+use crate::game::{Action, BotKind, Game, LandMode, Phase};
 
 fn early(g: &Game) -> bool {
     common::unowned_count(g) > config::HARD_EARLY_UNOWNED
@@ -94,13 +94,21 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
         Phase::Buy { pos } => buy(g, me, *pos, reserve),
         Phase::Auction(a) => {
             let limit = auction_limit(brain, g, me);
-            match common::next_bid(a.high, limit) {
-                Some(bid) => Action::Bid(bid),
+            if let Some(act) = common::bid_or_raise(g, me, limit, 0) {
+                return act;
+            }
+            // Short of cash for something it badly wants: sell to raise it.
+            let worth = (super::medium::value(g, me, a.pos) * 0.85) as i64;
+            match common::auction_offer(g, me, worth.max(limit)) {
+                Some(t) => Action::Propose(t, false),
                 None => Action::Pass,
             }
         }
         Phase::Pay(_) => Action::Pay,
-        Phase::Debt(p) => debt(g, me, p),
+        Phase::Debt(p) => match debt_trade(brain, g, me, p) {
+            Some(t) => Action::Propose(t, false),
+            None => debt(g, me, p),
+        },
         Phase::PostRoll => manage(g, me, reserve).unwrap_or(Action::EndTurn),
         Phase::GameOver => Action::EndTurn,
     }
@@ -141,6 +149,21 @@ fn buy(g: &Game, me: u8, pos: u8, reserve: i64) -> Action {
         }
     }
     Action::Decline
+}
+
+/// In debt: the sale offer (if any) that the rollouts say beats raising the
+/// money from the bank, or going bankrupt.
+fn debt_trade(brain: &mut Brain, g: &Game, me: u8, p: &crate::game::Payment) -> Option<Trade> {
+    let mut offers = common::debt_offers(g, me, p);
+    if offers.is_empty() {
+        return None;
+    }
+    offers.truncate(4);
+    let mut variants = vec![Variant::Base];
+    variants.extend(offers.iter().cloned().map(Variant::Trade));
+    let vals = rollout::evaluate(g, me, &variants, brain.rollouts, brain.rng.next_u64());
+    let best = (1..vals.len()).max_by(|&a, &b| vals[a].total_cmp(&vals[b]))?;
+    (vals[best] > vals[0]).then(|| offers.swap_remove(best - 1))
 }
 
 /// Sells or mortgages whatever earns least per dollar raised.
@@ -376,7 +399,8 @@ fn respond(brain: &mut Brain, g: &Game, me: u8, offer: &TradeOffer) -> Action {
     };
     // The same rules as everyone: take it at break-even, otherwise ask for
     // the shortfall plus a margin that halves each round.
-    common::haggle(g, me, offer, -(short as f64), (short.abs() as f64 * 0.15).max(20.0))
+    let gain = -(short as f64) + common::leverage(g, t, me, BotKind::Hard, false);
+    common::haggle(g, me, offer, gain, (gain.abs() * 0.15).max(20.0))
 }
 
 /// The most worth paying: the highest price at which winning the property
@@ -404,10 +428,12 @@ fn auction_limit(brain: &mut Brain, g: &Game, me: u8) -> i64 {
         },
         None => Variant::Base,
     }];
+    // It may mortgage loose property to pay (the rollouts do the same).
+    let budget = cash + common::loose_mortgage_value(g, me) - config::HARD_MIN_RESERVE;
     let mut prices = Vec::new();
     for mult in [0.4, 0.7, 1.0, 1.3, 1.7, 2.2] {
         let p = (price as f64 * mult) as i64 / 10 * 10;
-        if p <= cash - config::HARD_MIN_RESERVE && p > a.high {
+        if p <= budget && p > a.high {
             prices.push(p);
             variants.push(Variant::Award { pos: a.pos, who: me, price: p });
         }

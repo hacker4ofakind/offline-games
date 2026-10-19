@@ -52,8 +52,11 @@ tokens. Double XP doubles all of it.
 **House rules**, chosen on the setup screen for each match: Free Parking
 jackpot (on by default: taxes and card fines go into a pot for whoever lands
 there), No auctions (off by default, so a declined property is auctioned to
-everyone; on means it stays with the bank), 400 for landing exactly on GO (off
-by default), and No rent on doubles (on by default: where a doubles throw
+everyone; on means it stays with the bank), Auction money to the lander (off
+by default, offered only with auctions: the top bid goes to whoever landed
+there and declined it instead of the bank, unless they win it themselves), 400
+for landing exactly on GO (off by default), and No rent on doubles (on by
+default: where a doubles throw
 lands you, you pay no rent but can't buy either; the next throw counts as
 normal unless it's doubles too; taxes and cards still apply).
 
@@ -66,8 +69,13 @@ Africa, M). Only the names and currency change; cards that name a space use
 the chosen board's name for it.
 
 **Trading**: on your turn press `T` to offer any bot any mix of properties,
-cash and Get Out of Jail Free cards. Bots accept, reject or counter-offer, and
-they propose trades to you and to each other. Everything lands in the event log.
+cash and Get Out of Jail Free cards (`Tab` picks the bot). You can also trade
+on your bid in an auction and while you owe money, and on your bid you can
+mortgage (`P`) to raise cash for it. Bots accept, reject or counter-offer, and
+they propose trades to you and to each other. Medium and Hard bots squeeze you
+for a discount while you owe money; a bot in debt gives way a little and offers
+its own property for cash. Bots also mortgage, and sell to players out of the
+bidding, to bid on a property they want. Everything lands in the event log.
 Bots value a set the same way whoever completes it, so they pay a premium for
 the piece that completes theirs just as they charge one for yours. They take
 any deal that leaves them no worse off, the same deal always gets the same

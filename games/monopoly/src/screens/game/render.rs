@@ -201,10 +201,10 @@ impl GameScreen {
 
         if let Some(c) = card_live {
             self.render_card(buf, area, c, s);
-        } else if let Phase::Auction(a) = &g.phase {
-            auction::render(buf, area, m, s, a, self.auction_bid, self.idle());
         } else if let Some(offer) = human_offer {
             render_offer(buf, area, m, s, offer);
+        } else if let Phase::Auction(a) = &g.phase {
+            auction::render(buf, area, m, s, a, self.auction_bid, self.idle());
         } else if let Mode::Properties(pv) = &self.mode {
             let x = r.x as i32 + (r.width as i32 - DEED_W as i32) / 2;
             let y = area_y + (area_h - DEED_H as i32) / 2;
@@ -234,6 +234,8 @@ impl GameScreen {
         let mut rules = Vec::new();
         if !g.rules.auctions {
             rules.push("no auctions");
+        } else if g.rules.auction_to_lander {
+            rules.push("auction money to the lander");
         }
         if g.rules.go_bonus {
             rules.push("400 on GO");
@@ -773,10 +775,13 @@ impl GameScreen {
                 }
                 Phase::Auction(_) => {
                     lines.push(("Auction: your bid.".into(), theme::GOLD));
+                    lines.push(("Short of cash? Mortgage (P) or trade (T) first.".into(), theme::DIM));
                     keys.push(("↑↓", "±10".into()));
-                    keys.push(("PgUp/Dn", "±100".into()));
+                    keys.push(("←→", "±100".into()));
                     keys.push(("Enter", "bid".into()));
                     keys.push(("N", "drop out".into()));
+                    keys.push(("P", "properties".into()));
+                    keys.push(("T", "trade".into()));
                 }
                 Phase::Pay(p) => {
                     lines.push((pay_text(m, s, p), theme::RED));
@@ -799,12 +804,15 @@ impl GameScreen {
                         keys.push(("S", "bankrupt, watch the rest".into()));
                         keys.push(("Esc", "not yet".into()));
                     } else if can < p.amount {
-                        lines.push((format!("Even selling everything only raises {}.", b.money(can)), theme::RED));
+                        lines.push((format!("Even selling everything to the bank only raises {}.", b.money(can)), theme::RED));
+                        lines.push(("A trade might still save you.".into(), theme::TEXT));
+                        keys.push(("T", "trade".into()));
                         keys.push(("B", "declare bankruptcy".into()));
                     } else {
-                        lines.push((format!("Sell or mortgage to raise {}.", b.money(p.amount - me.cash)), theme::TEXT));
+                        lines.push((format!("Sell, mortgage or trade to raise {}.", b.money(p.amount - me.cash)), theme::TEXT));
                         keys.push(("A", "auto-raise".into()));
                         keys.push(("P", "properties".into()));
+                        keys.push(("T", "trade".into()));
                         keys.push(("Space", "pay".into()));
                     }
                     if p.kind.skippable() && g.token_usable() {

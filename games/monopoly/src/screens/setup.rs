@@ -18,9 +18,18 @@ use std::time::Instant;
 pub struct SetupScreen {
     selected: usize,
     moved_at: Instant,
-    /// 0 = the difficulty row, 1..=3 = a house rule.
+    /// 0 = the difficulty row, 1.. = a house rule (in `rule_rows` order).
     focus: usize,
     rules: Rules,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RuleRow {
+    FreeParking,
+    NoAuctions,
+    AuctionToLander,
+    GoBonus,
+    DoubleFree,
 }
 
 fn color(d: Difficulty) -> Color {
@@ -52,13 +61,26 @@ impl SetupScreen {
         }
     }
 
+    /// The house rules on offer: the auction-money rule only with auctions on.
+    fn rule_rows(&self) -> Vec<RuleRow> {
+        let mut v = vec![RuleRow::FreeParking, RuleRow::NoAuctions];
+        if self.rules.auctions {
+            v.push(RuleRow::AuctionToLander);
+        }
+        v.extend([RuleRow::GoBonus, RuleRow::DoubleFree]);
+        v
+    }
+
     pub fn key(&mut self, k: KeyEvent, s: &mut Services) -> Nav {
+        let rows = self.rule_rows();
+        let n = rows.len() + 1;
         match k.code {
-            KeyCode::Left | KeyCode::Char('h') if self.focus == 0 => {
+            // The arrows always pick the table, whichever row has focus.
+            KeyCode::Left | KeyCode::Char('h') => {
                 self.selected = (self.selected + 3) % 4;
                 self.moved_at = s.now;
             }
-            KeyCode::Right | KeyCode::Char('l') if self.focus == 0 => {
+            KeyCode::Right | KeyCode::Char('l') => {
                 self.selected = (self.selected + 1) % 4;
                 self.moved_at = s.now;
             }
@@ -67,15 +89,17 @@ impl SetupScreen {
                 self.moved_at = s.now;
                 self.focus = 0;
             }
-            KeyCode::Up | KeyCode::Char('k') => self.focus = (self.focus + 4) % 5,
-            KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.focus = (self.focus + 1) % 5,
-            KeyCode::Char(' ') | KeyCode::Left | KeyCode::Right if self.focus > 0 => {
+            KeyCode::Up | KeyCode::Char('k') => self.focus = (self.focus + n - 1) % n,
+            KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.focus = (self.focus + 1) % n,
+            KeyCode::Char(' ') if self.focus > 0 => {
                 s.play(Sfx::Click);
-                match self.focus {
-                    1 => self.rules.free_parking = !self.rules.free_parking,
-                    2 => self.rules.auctions = !self.rules.auctions,
-                    3 => self.rules.go_bonus = !self.rules.go_bonus,
-                    _ => self.rules.double_free = !self.rules.double_free,
+                let r = &mut self.rules;
+                match rows[self.focus - 1] {
+                    RuleRow::FreeParking => r.free_parking = !r.free_parking,
+                    RuleRow::NoAuctions => r.auctions = !r.auctions,
+                    RuleRow::AuctionToLander => r.auction_to_lander = !r.auction_to_lander,
+                    RuleRow::GoBonus => r.go_bonus = !r.go_bonus,
+                    RuleRow::DoubleFree => r.double_free = !r.double_free,
                 }
             }
             KeyCode::Esc | KeyCode::Backspace => {
@@ -184,12 +208,22 @@ impl SetupScreen {
         let rr = Rect::new(rx as u16, ry as u16, rw as u16, 9);
         ui::panel(buf, rr, if self.focus > 0 { theme::GOLD } else { theme::PANEL }, Some(("HOUSE RULES FOR THIS MATCH", theme::TEXT)), None);
         let go_rule = format!("{} for landing exactly on GO", b.money(config::GO_LANDING_SALARY));
-        let rules = [
-            (self.rules.free_parking, "Free Parking jackpot", "taxes and card fines go into a pot for whoever lands there"),
-            (!self.rules.auctions, "No auctions", "a declined property just stays with the bank"),
-            (self.rules.go_bonus, go_rule.as_str(), ""),
-            (self.rules.double_free, "No rent on doubles", "landing from a doubles throw costs nothing, but you can't buy there"),
-        ];
+        let r = &self.rules;
+        let rules: Vec<(bool, &str, &str)> = self
+            .rule_rows()
+            .into_iter()
+            .map(|row| match row {
+                RuleRow::FreeParking => (r.free_parking, "Free Parking jackpot", "taxes and card fines go into a pot for whoever lands there"),
+                RuleRow::NoAuctions => (!r.auctions, "No auctions", "a declined property just stays with the bank"),
+                RuleRow::AuctionToLander => (
+                    r.auction_to_lander,
+                    "Auction money to the lander",
+                    "the top bid goes to whoever declined it, not the bank",
+                ),
+                RuleRow::GoBonus => (r.go_bonus, go_rule.as_str(), ""),
+                RuleRow::DoubleFree => (r.double_free, "No rent on doubles", "landing from a doubles throw costs nothing, but you can't buy there"),
+            })
+            .collect();
         for (i, (on, name, info)) in rules.iter().enumerate() {
             let y = ry + 2 + i as i32;
             let focused = self.focus == i + 1;
@@ -229,7 +263,7 @@ impl SetupScreen {
             buf,
             c,
             c.bottom() as i32 - 2,
-            &[("←→", "table"), ("↑↓", "rules"), ("Space", "toggle"), ("Enter", "start"), ("Esc", "back")],
+            &[("←→", "table"), ("↑↓", "rules"), ("Space", "toggle rule"), ("Enter", "start"), ("Esc", "back")],
         );
     }
 }

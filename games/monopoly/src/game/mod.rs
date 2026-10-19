@@ -78,6 +78,10 @@ pub struct Rules {
     /// saves, whose matches keep playing without it.
     #[serde(default)]
     pub double_free: bool,
+    /// The winning auction bid goes to whoever landed there and declined
+    /// it, instead of to the bank (unless they win it themselves).
+    #[serde(default)]
+    pub auction_to_lander: bool,
 }
 
 impl Default for Rules {
@@ -87,6 +91,7 @@ impl Default for Rules {
             auctions: true,
             go_bonus: false,
             double_free: true,
+            auction_to_lander: false,
         }
     }
 }
@@ -192,6 +197,8 @@ pub enum LeaveHow {
 pub enum CollectWhy {
     Card,
     Pot,
+    /// The winning bid of an auction you started (house rule).
+    Auction,
 }
 
 /// The human's token situation, mirrored from the profile by the app.
@@ -319,6 +326,9 @@ pub struct Game {
     pub pending_trade: Option<TradeOffer>,
     pub trade_memory: Vec<TradeMemo>,
     pub trades_this_turn: u8,
+    /// Trades each bot has proposed in the current auction or debt.
+    #[serde(default)]
+    pub crisis_trades: Vec<u8>,
     /// Highest net worth each player ever reached.
     pub peak_nw: Vec<i64>,
     /// Build/sell/mortgage actions this turn (bots are capped).
@@ -408,6 +418,7 @@ impl Game {
             pending_trade: None,
             trade_memory: Vec::new(),
             trades_this_turn: 0,
+            crisis_trades: Vec::new(),
             peak_nw,
             manage_count: 0,
             rolloff: rounds,
@@ -455,20 +466,55 @@ impl Game {
         })
     }
 
-    /// Whether `who` may build, sell or mortgage right now.
+    /// Whether `who` may sell or mortgage right now. During an auction
+    /// that's the bidder whose turn it is.
     pub fn can_manage(&self, who: u8) -> bool {
         self.pending_trade.is_none()
             && self.actor() == Some(who)
             && matches!(
                 self.phase,
-                Phase::PreRoll | Phase::PostRoll | Phase::Buy { .. } | Phase::Debt(_)
+                Phase::PreRoll | Phase::PostRoll | Phase::Buy { .. } | Phase::Debt(_) | Phase::Auction(_)
             )
     }
 
+    /// Whether `who` may also build and lift mortgages (not mid-auction,
+    /// where you can only raise cash).
+    pub fn can_spend(&self, who: u8) -> bool {
+        self.can_manage(who) && !matches!(self.phase, Phase::Auction(_))
+    }
+
+    /// Whether `who` may offer a trade: on their own turn, when it's their
+    /// bid in an auction, or while they owe money.
     pub fn can_propose(&self, who: u8) -> bool {
         self.pending_trade.is_none()
-            && who == self.current()
-            && matches!(self.phase, Phase::PreRoll | Phase::PostRoll)
+            && self.actor() == Some(who)
+            && matches!(
+                self.phase,
+                Phase::PreRoll | Phase::PostRoll | Phase::Auction(_) | Phase::Debt(_)
+            )
+    }
+
+    /// Mid-auction or in debt: bots count offers made now separately from
+    /// their once-a-turn ones.
+    pub fn in_crisis(&self) -> bool {
+        matches!(self.phase, Phase::Auction(_) | Phase::Debt(_))
+    }
+
+    pub fn crisis_trades(&self, who: u8) -> u8 {
+        self.crisis_trades.get(who as usize).copied().unwrap_or(0)
+    }
+
+    fn reset_crisis_trades(&mut self) {
+        self.crisis_trades = vec![0; self.players.len()];
+    }
+
+    fn enter_debt(&mut self, p: Payment) {
+        self.emit(Event::InDebt {
+            player: p.from,
+            amount: p.amount,
+        });
+        self.reset_crisis_trades();
+        self.phase = Phase::Debt(p);
     }
 
     pub fn owns_group(&self, who: u8, g: Group) -> bool {
@@ -833,6 +879,9 @@ impl Game {
                 if !self.can_manage(who) {
                     return Err("you can't do that right now");
                 }
+                if matches!(action, Action::Build(_) | Action::Unmortgage(_)) && !self.can_spend(who) {
+                    return Err("mid-auction you can only raise cash: sell or mortgage");
+                }
                 if !self.is_human(who) && self.manage_count >= config::BOT_MANAGE_CAP {
                     return Err("enough property changes this turn");
                 }
@@ -956,11 +1005,7 @@ impl Game {
                     self.transfer(&p);
                     self.resume();
                 } else {
-                    self.emit(Event::InDebt {
-                        player: who,
-                        amount: p.amount,
-                    });
-                    self.phase = Phase::Debt(p);
+                    self.enter_debt(p);
                 }
             }
             (Phase::Pay(p) | Phase::Debt(p), Action::SkipPayment) => {
@@ -1360,11 +1405,7 @@ impl Game {
                 self.transfer(&p);
                 continue;
             }
-            self.emit(Event::InDebt {
-                player: p.from,
-                amount: p.amount,
-            });
-            self.phase = Phase::Debt(p);
+            self.enter_debt(p);
             return true;
         }
         false
@@ -1396,6 +1437,7 @@ impl Game {
             .filter(|&q| !self.players[q as usize].bankrupt)
             .collect();
         self.emit(Event::AuctionStart { pos });
+        self.reset_crisis_trades();
         self.continue_auction(Auction {
             pos,
             high: 0,
@@ -1421,6 +1463,14 @@ impl Game {
                 winner,
                 amount: a.high,
             });
+            if let Some(lander) = self.auction_payee(w) {
+                self.players[lander as usize].cash += a.high;
+                self.emit(Event::Collected {
+                    player: lander,
+                    amount: a.high,
+                    why: CollectWhy::Auction,
+                });
+            }
             self.announce_new_sets(&before);
         } else {
             self.emit(Event::AuctionEnd {
@@ -1431,6 +1481,14 @@ impl Game {
         }
         self.phase = Phase::PostRoll;
         self.resume();
+    }
+
+    /// Who gets the winning bid instead of the bank: under the house rule,
+    /// the player who landed there, unless they won it themselves.
+    pub fn auction_payee(&self, winner: u8) -> Option<u8> {
+        let lander = self.current();
+        (self.rules.auction_to_lander && lander != winner && !self.players[lander as usize].bankrupt)
+            .then_some(lander)
     }
 
     // ---- trades ------------------------------------------------------------------
@@ -1451,14 +1509,20 @@ impl Game {
     }
 
     fn propose(&mut self, who: u8, t: Trade, forced: bool) -> Result<(), &'static str> {
-        if !self.can_propose(who) || self.actor() != Some(who) {
-            return Err("you can only trade on your own turn");
+        if !self.can_propose(who) {
+            return Err("you can trade on your turn, on your bid in an auction, or while you owe money");
         }
         if t.from != who {
             return Err("that isn't your offer");
         }
-        if !self.is_human(who) && self.trades_this_turn >= config::BOT_TRADES_PER_TURN {
-            return Err("enough trading this turn");
+        let crisis = self.in_crisis();
+        if !self.is_human(who) {
+            if crisis && self.crisis_trades(who) >= config::BOT_CRISIS_TRADES {
+                return Err("enough trading for now");
+            }
+            if !crisis && self.trades_this_turn >= config::BOT_TRADES_PER_TURN {
+                return Err("enough trading this turn");
+            }
         }
         t.validate(self)?;
         if forced {
@@ -1469,7 +1533,14 @@ impl Game {
                 return Err("a Forced Trade can get you at most 1.5x the face value you give");
             }
         }
-        self.trades_this_turn += 1;
+        if crisis {
+            if self.crisis_trades.len() < self.players.len() {
+                self.reset_crisis_trades();
+            }
+            self.crisis_trades[who as usize] += 1;
+        } else {
+            self.trades_this_turn += 1;
+        }
         if forced {
             self.forced_used = true;
             self.execute_trade(&t);
@@ -1706,12 +1777,22 @@ impl Game {
             }
             self.players[w as usize].cash -= price;
             self.props[pos as usize].owner = Some(w);
+            if matches!(self.phase, Phase::Auction(_))
+                && let Some(lander) = self.auction_payee(w)
+            {
+                self.players[lander as usize].cash += price;
+            }
         }
         if matches!(self.phase, Phase::Auction(_) | Phase::Buy { .. }) {
             self.phase = Phase::PostRoll;
             self.resume();
         }
         true
+    }
+
+    /// Rollouts: mortgage without the turn checks (to raise a bid).
+    pub fn sim_mortgage(&mut self, who: u8, pos: u8) -> bool {
+        self.mortgage(who, pos).is_ok()
     }
 
     /// For rollouts: forget hidden information (deck order) and the human.

@@ -660,3 +660,117 @@ fn going_bankrupt_and_watching() {
     assert!(g.is_over());
     assert_eq!(g.winner, None);
 }
+
+/// An auction for Park Place started by seat 1, with you (seat 0) to bid.
+fn auction_on_your_bid(g: &mut Game) {
+    set_turn(g, 1);
+    g.phase = Phase::Auction(Auction { pos: 37, high: 0, leader: None, bidders: vec![0, 2, 3, 1], turn: 0 });
+}
+
+#[test]
+fn mortgaging_and_trading_on_your_bid() {
+    let mut g = game();
+    give(&mut g, 0, &[1, 3]);
+    give(&mut g, 2, &[5]);
+    g.players[0].cash = 100;
+    auction_on_your_bid(&mut g);
+    assert!(g.apply(0, Action::Bid(150)).is_err(), "not the cash for it yet");
+    g.apply(0, Action::Mortgage(1)).unwrap();
+    assert!(g.apply(0, Action::Unmortgage(1)).is_err(), "mid-auction you only raise cash");
+    assert_eq!(g.players[0].cash, 130);
+    let mut t = Trade::new(0, 2);
+    t.give = vec![3];
+    t.get_cash = 60;
+    g.apply(0, Action::Propose(t, false)).unwrap();
+    assert_eq!(g.actor(), Some(2));
+    g.apply(2, Action::Accept).unwrap();
+    assert_eq!(g.actor(), Some(0), "back to your bid");
+    g.apply(0, Action::Bid(150)).unwrap();
+    // The top bidder can't trade away the cash their bid needs.
+    let mut t = Trade::new(2, 0);
+    t.give = vec![5];
+    t.get_cash = 100;
+    assert!(g.apply(2, Action::Propose(t.clone(), false)).is_err());
+    t.get_cash = 40;
+    g.apply(2, Action::Propose(t, false)).unwrap();
+    // Nobody else may trade out of turn.
+    assert!(!g.can_propose(3));
+}
+
+#[test]
+fn trading_your_way_out_of_debt() {
+    let mut g = game();
+    give(&mut g, 0, &[39]);
+    set_turn(&mut g, 0);
+    g.players[0].cash = 100;
+    let p = Payment { from: 0, to: Payee::Player(1), amount: 500, kind: PayKind::Rent, pos: 37 };
+    g.queue.push_back(p.clone());
+    g.phase = Phase::Debt(p);
+    assert!(g.can_propose(0));
+    let mut t = Trade::new(0, 3);
+    t.give = vec![39];
+    t.get_cash = 450;
+    g.apply(0, Action::Propose(t, false)).unwrap();
+    g.apply(3, Action::Accept).unwrap();
+    g.apply(0, Action::Pay).unwrap();
+    assert_eq!(g.players[0].cash, 50);
+    assert_eq!(g.phase, Phase::PostRoll);
+}
+
+#[test]
+fn bots_trade_at_most_twice_per_debt() {
+    let mut g = game();
+    give(&mut g, 1, &[1, 3, 39]);
+    set_turn(&mut g, 1);
+    g.players[1].cash = 0;
+    let p = Payment { from: 1, to: Payee::Bank, amount: 1000, kind: PayKind::Tax, pos: 4 };
+    g.queue.push_back(p.clone());
+    g.enter_debt(p);
+    for pos in [1u8, 3, 39] {
+        let mut t = Trade::new(1, 0);
+        t.give = vec![pos];
+        t.get_cash = 10;
+        let r = g.apply(1, Action::Propose(t, false));
+        if pos == 39 {
+            assert!(r.is_err(), "a third offer in the same debt");
+        } else {
+            r.unwrap();
+            g.apply(0, Action::Reject).unwrap();
+        }
+    }
+}
+
+#[test]
+fn auction_money_to_the_lander() {
+    let mut g = game();
+    g.rules.auction_to_lander = true;
+    set_turn(&mut g, 1);
+    g.players[1].pos = 34;
+    g.resolve_roll(1, 1, 2);
+    g.apply(1, Action::Decline).unwrap();
+    let Phase::Auction(a) = &g.phase else { panic!() };
+    let first = a.bidders[0];
+    g.apply(first, Action::Bid(120)).unwrap();
+    for _ in 0..3 {
+        let who = g.actor().unwrap();
+        g.apply(who, Action::Pass).unwrap();
+    }
+    assert_eq!(g.props[37].owner, Some(first));
+    assert_eq!(g.players[first as usize].cash, 1500 - 120);
+    assert_eq!(g.players[1].cash, 1500 + 120, "the lander gets the bid");
+
+    // When the lander wins it, the money goes to the bank as usual.
+    let mut g = game();
+    g.rules.auction_to_lander = true;
+    set_turn(&mut g, 1);
+    g.players[1].pos = 34;
+    g.resolve_roll(1, 1, 2);
+    g.apply(1, Action::Decline).unwrap();
+    for _ in 0..3 {
+        let who = g.actor().unwrap();
+        g.apply(who, Action::Pass).unwrap();
+    }
+    g.apply(1, Action::Bid(10)).unwrap();
+    assert_eq!(g.props[37].owner, Some(1));
+    assert_eq!(g.players[1].cash, 1490);
+}

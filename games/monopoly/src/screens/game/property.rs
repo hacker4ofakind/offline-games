@@ -119,6 +119,7 @@ impl PropertyView {
         let ay = r.bottom() as i32 - 5;
         put(buf, x, ay - 1, &"─".repeat(r.width as usize - 4), fg(theme::FAINT));
         let can_manage = g.can_manage(HUMAN);
+        let can_spend = g.can_spend(HUMAN);
         if let Phase::Debt(p) = &g.phase
             && p.from == HUMAN
         {
@@ -132,9 +133,10 @@ impl PropertyView {
             put(buf, x, ay, &format!("Your cash: {}", b.money(g.players[HUMAN as usize].cash)), fg(theme::TEXT));
         }
         if prop.owner == Some(HUMAN) {
-            let opt = |ok: Result<(), &'static str>, key: &str, text: String| -> (String, ratatui::style::Style) {
+            let opt = |ok: Result<(), &'static str>, spends: bool, key: &str, text: String| -> (String, ratatui::style::Style) {
                 match ok {
-                    Ok(()) if can_manage => (format!("{key} {text}"), bold(theme::GOLD)),
+                    Ok(()) if can_spend || (can_manage && !spends) => (format!("{key} {text}"), bold(theme::GOLD)),
+                    Ok(()) if can_manage => (format!("{key} {text} (not mid-auction)"), fg(theme::FAINT)),
                     Ok(()) => (format!("{key} {text} (your turn only)"), fg(theme::FAINT)),
                     Err(e) => (format!("{key} {text}: {e}"), fg(theme::FAINT)),
                 }
@@ -143,13 +145,13 @@ impl PropertyView {
             let mut lines = Vec::new();
             if board::space(pos).kind == board::Kind::Street {
                 let what = if prop.houses == 4 { "hotel" } else { "house" };
-                lines.push(opt(g.can_build(HUMAN, pos), "B", format!("build a {what} ({})", b.money(cost))));
-                lines.push(opt(g.can_sell(HUMAN, pos), "S", format!("sell one (+{})", b.money(cost / 2))));
+                lines.push(opt(g.can_build(HUMAN, pos), true, "B", format!("build a {what} ({})", b.money(cost))));
+                lines.push(opt(g.can_sell(HUMAN, pos), false, "S", format!("sell one (+{})", b.money(cost / 2))));
             }
             if prop.mortgaged {
-                lines.push(opt(g.can_unmortgage(HUMAN, pos), "M", format!("lift mortgage ({})", b.money(board::unmortgage_cost(pos)))));
+                lines.push(opt(g.can_unmortgage(HUMAN, pos), true, "M", format!("lift mortgage ({})", b.money(board::unmortgage_cost(pos)))));
             } else {
-                lines.push(opt(g.can_mortgage(HUMAN, pos), "M", format!("mortgage (+{})", b.money(board::mortgage_value(pos)))));
+                lines.push(opt(g.can_mortgage(HUMAN, pos), false, "M", format!("mortgage (+{})", b.money(board::mortgage_value(pos)))));
             }
             for (i, (text, style)) in lines.iter().enumerate() {
                 put(buf, x, ay + 1 + i as i32, &clip(text, r.width as usize - 4), *style);

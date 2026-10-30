@@ -364,11 +364,20 @@ fn tokens_reroll_and_skip() {
     let mut g = game();
     g.tokens.tokens = 2;
     set_turn(&mut g, 0);
-    g.apply(0, Action::Roll).unwrap();
-    assert!(matches!(g.phase, Phase::Rolled { .. }), "you get to see the dice first");
+    g.players[0].pos = 10;
+    g.resolve_roll(0, 2, 3); // Pennsylvania Railroad
+    assert_eq!(g.phase, Phase::Buy { pos: 15 }, "an ordinary throw, nothing in between");
+    assert!(g.apply(0, Action::Reroll).is_err(), "not before the landing is settled");
+    g.apply(0, Action::Decline).unwrap();
+    let Phase::Auction(_) = g.phase else { panic!() };
+    for _ in 0..4 {
+        let who = g.actor().unwrap();
+        g.apply(who, Action::Pass).unwrap();
+    }
+    assert!(g.reroll_possible(0));
     g.apply(0, Action::Reroll).unwrap();
     assert_eq!(g.tokens.tokens, 1);
-    assert!(!matches!(g.phase, Phase::Rolled { .. }), "the new roll counts");
+    assert!(g.apply(0, Action::Reroll).is_err(), "one token per turn");
 
     // One token per turn: the tax can't be skipped in the same turn.
     let mut g = game();
@@ -773,4 +782,49 @@ fn auction_money_to_the_lander() {
     g.apply(1, Action::Bid(10)).unwrap();
     assert_eq!(g.props[37].owner, Some(1));
     assert_eq!(g.players[1].cash, 1490);
+}
+
+#[test]
+fn rolling_again_is_a_normal_throw() {
+    fn skip_auction(g: &mut Game) {
+        g.apply(0, Action::Decline).unwrap();
+        while matches!(g.phase, Phase::Auction(_)) {
+            let who = g.actor().unwrap();
+            g.apply(who, Action::Pass).unwrap();
+        }
+    }
+    // Two doubles, a plain throw, then a token throw that's doubles: jail.
+    let mut g = game();
+    g.tokens.tokens = 1;
+    g.rules.double_free = false;
+    set_turn(&mut g, 0);
+    g.players[0].pos = 3;
+    g.resolve_roll(0, 1, 1); // Reading Railroad
+    skip_auction(&mut g);
+    assert!(!g.reroll_possible(0), "doubles roll again for free");
+    g.apply(0, Action::EndTurn).unwrap();
+    assert_eq!(g.phase, Phase::PreRoll);
+    g.resolve_roll(0, 2, 2); // Connecticut Avenue
+    skip_auction(&mut g);
+    g.apply(0, Action::EndTurn).unwrap();
+    g.resolve_roll(0, 1, 2); // Electric Company
+    skip_auction(&mut g);
+    assert!(g.reroll_possible(0));
+    // What Reroll does, with the dice under test.
+    g.spend_token();
+    g.resolve_roll(0, 3, 3);
+    assert!(g.players[0].in_jail, "the third doubles of the turn");
+
+    // A plain token throw lands normally and you may buy, even with the
+    // no-rent-on-doubles rule on.
+    let mut g = game();
+    set_turn(&mut g, 0);
+    g.players[0].pos = 10;
+    g.phase = Phase::PostRoll;
+    g.tokens.tokens = 1;
+    assert!(g.rules.double_free);
+    assert!(g.reroll_possible(0));
+    g.spend_token();
+    g.resolve_roll(0, 2, 3);
+    assert_eq!(g.phase, Phase::Buy { pos: 15 });
 }

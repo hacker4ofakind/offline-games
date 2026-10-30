@@ -87,9 +87,11 @@ they let a small difference go).
 
 At most one per turn, for one of two things:
 
-* **Re-roll** (`E`): when you have a token, you see your dice and where they'd
-  take you before you move. Throw again and the new roll counts, doubles and
-  the three-doubles rule included.
+* **Roll again** (`E`): when your turn would be over (your move and any rent,
+  tax or card settled), throw once more and move on from where you are. It's a
+  normal throw: doubles give the usual free throw (and no buying under No rent
+  on doubles), and it counts towards the three doubles that send you to jail,
+  even with a plain throw in between.
 * **Skip a payment** (`S`): cancel one rent, tax or card payment. A skipped tax
   never reaches the Free Parking pot.
 
@@ -154,7 +156,7 @@ minutes later, and a fresh session starts.
 ## Keys
 
 `Space` roll / move / end turn · `P` properties (build `B`, sell `S`, mortgage
-`M`, auto-raise `A`) · `T` trade · `E` re-roll · `S` skip a payment · `W` wait
+`M`, auto-raise `A`) · `T` trade · `E` roll again · `S` skip a payment · `W` wait
 for a token · `Y` / `N` buy or answer offers · `PgUp` / `PgDn` scroll the log ·
 `Esc` pause (Save & exit, bot speed, sound) · `M` sound on/off in the menus.
 Ctrl+C does nothing: to quit, Save & exit to the main menu, then Quit.

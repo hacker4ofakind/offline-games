@@ -148,7 +148,8 @@ pub enum Phase {
     /// Start of a turn (or an extra roll after doubles): manage, trade, roll,
     /// or get out of jail.
     PreRoll,
-    /// The human has seen the dice and may re-roll with a token.
+    /// Dice thrown but not moved yet. No longer entered (the token re-roll
+    /// now comes after the move); kept so older saves still load.
     Rolled { a: u8, b: u8 },
     Buy { pos: u8 },
     Auction(Auction),
@@ -309,6 +310,10 @@ pub struct Game {
     pub dice: (u8, u8),
     /// Doubles thrown in a row this turn.
     pub doubles: u8,
+    /// Doubles thrown this turn in all, which is what the three-doubles rule
+    /// counts: a token re-roll carries on the same turn's throws.
+    #[serde(default)]
+    pub doubles_total: u8,
     pub chance: Deck,
     pub chest: Deck,
     /// Free Parking jackpot.
@@ -405,6 +410,7 @@ impl Game {
             queue: VecDeque::new(),
             dice: (0, 0),
             doubles: 0,
+            doubles_total: 0,
             chance,
             chest,
             pot: 0,
@@ -612,6 +618,18 @@ impl Game {
 
     pub fn token_usable(&self) -> bool {
         self.tokens.tokens > 0 && self.tokens.used_turn != Some(self.turn_no)
+    }
+
+    /// Whether `who` could spend a token to throw again: once the move is
+    /// fully settled, when the turn would otherwise be over (a doubles throw
+    /// gets its free throw instead, and jail ends the turn).
+    pub fn reroll_possible(&self, who: u8) -> bool {
+        self.is_human(who)
+            && self.pending_trade.is_none()
+            && self.phase == Phase::PostRoll
+            && self.actor() == Some(who)
+            && self.doubles == 0
+            && !self.players[who as usize].in_jail
     }
 
     /// The once-per-match "wait 5 minutes for a token", offered during your
@@ -907,11 +925,7 @@ impl Game {
             (Phase::PreRoll, Action::Roll) => {
                 let why = if self.players[w].in_jail { DiceWhy::Jail } else { DiceWhy::Move };
                 let (a, b) = self.roll_dice(who, why);
-                if self.prompt_human(who) {
-                    self.phase = Phase::Rolled { a, b };
-                } else {
-                    self.resolve_roll(who, a, b);
-                }
+                self.resolve_roll(who, a, b);
             }
             (Phase::PreRoll, Action::PayJail) => {
                 if !self.players[w].in_jail {
@@ -941,14 +955,17 @@ impl Game {
                 self.release(who, LeaveHow::Card);
             }
             (Phase::Rolled { a, b }, Action::Continue) => self.resolve_roll(who, a, b),
-            (Phase::Rolled { .. }, Action::Reroll) => {
+            (Phase::PostRoll, Action::Reroll) => {
+                if !self.reroll_possible(who) {
+                    return Err("you can only roll again once your turn would be over");
+                }
                 if !self.token_usable() {
                     return Err("no token to spend this turn");
                 }
                 self.spend_token();
                 self.emit(Event::Rerolled { player: who });
-                let why = if self.players[w].in_jail { DiceWhy::Jail } else { DiceWhy::Move };
-                let (a, b) = self.roll_dice(who, why);
+                self.manage_count = 0;
+                let (a, b) = self.roll_dice(who, DiceWhy::Move);
                 self.resolve_roll(who, a, b);
             }
             (Phase::Buy { pos }, Action::Buy) => {
@@ -1070,6 +1087,7 @@ impl Game {
             self.human_turns += 1;
         }
         self.doubles = 0;
+        self.doubles_total = 0;
         self.free_landing = false;
         self.manage_count = 0;
         self.trades_this_turn = 0;
@@ -1144,7 +1162,8 @@ impl Game {
         }
         if a == b {
             self.doubles += 1;
-            if self.doubles >= 3 {
+            self.doubles_total += 1;
+            if self.doubles_total >= 3 {
                 self.send_to_jail(p, true);
                 return;
             }
@@ -1197,6 +1216,7 @@ impl Game {
         pl.in_jail = true;
         pl.jail_attempts = 0;
         self.doubles = 0;
+        self.doubles_total = 0;
         self.emit(Event::GoToJail {
             player: p,
             from,

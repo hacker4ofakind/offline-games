@@ -984,6 +984,18 @@ impl GameScreen {
                     self.act(s, Action::EndTurn);
                 }
                 KeyCode::Char('t' | 'T') => self.open_trade(s),
+                KeyCode::Char('e' | 'E') => {
+                    if !g.reroll_possible(HUMAN) {
+                        self.nope("Roll again once your turn would be over (doubles roll again for free).", now);
+                    } else if g.token_usable() {
+                        self.act(s, Action::Reroll);
+                    } else if tokens == 0 {
+                        self.nope("You have no tokens. Level up to earn some.", now);
+                    } else {
+                        self.nope("Only one token per turn.", now);
+                    }
+                }
+                KeyCode::Char('w' | 'W') if g.reroll_possible(HUMAN) => self.offer_wait(s),
                 _ => {}
             },
             Phase::GameOver => {}

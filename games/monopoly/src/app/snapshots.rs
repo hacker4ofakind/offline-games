@@ -209,17 +209,10 @@ fn snapshots() {
     run_for(&mut app, 300);
     dump(&mut app, "your turn", &mut out);
 
-    // Roll, see the dice, re-roll with a token.
+    // Roll: you move straight away.
     key(&mut app, KeyCode::Char(' '));
     run_for(&mut app, 150);
     dump(&mut app, "dice tumbling", &mut out);
-    assert!(run_until(&mut app, 5_000, |a| idle(a) && matches!(m(a).game.phase, Phase::Rolled { .. })));
-    dump(&mut app, "rolled: re-roll or move", &mut out);
-    let tokens = app.s.save.profile.tokens;
-    key(&mut app, KeyCode::Char('e'));
-    assert_eq!(app.s.save.profile.tokens, tokens - 1);
-    run_for(&mut app, 1_000);
-    dump(&mut app, "after the re-roll (moving)", &mut out);
     assert!(run_until(&mut app, 15_000, |a| idle(a) && m(a).game.actor() == Some(HUMAN)));
     run_for(&mut app, 100);
     dump(&mut app, "landed", &mut out);
@@ -235,6 +228,28 @@ fn snapshots() {
             Phase::GameOver => break,
         }
         run_until(&mut app, 15_000, |a| idle(a) && m(a).game.actor() == Some(HUMAN));
+    }
+
+    // Spend a token to roll again once the turn would be over.
+    if m(&app).game.reroll_possible(HUMAN) {
+        run_for(&mut app, 100);
+        dump(&mut app, "turn over: roll again with a token", &mut out);
+        let tokens = app.s.save.profile.tokens;
+        key(&mut app, KeyCode::Char('e'));
+        assert_eq!(app.s.save.profile.tokens, tokens - 1);
+        run_for(&mut app, 1_000);
+        dump(&mut app, "rolling again (moving)", &mut out);
+        assert!(run_until(&mut app, 15_000, |a| idle(a) && m(a).game.actor() == Some(HUMAN)));
+        for _ in 0..20 {
+            let ph = m(&app).game.phase.clone();
+            match ph {
+                Phase::Buy { .. } | Phase::Auction(_) => key(&mut app, KeyCode::Char('n')),
+                Phase::Pay(_) | Phase::Rolled { .. } => key(&mut app, KeyCode::Char(' ')),
+                Phase::Debt(_) => key(&mut app, KeyCode::Char('a')),
+                Phase::PostRoll | Phase::PreRoll | Phase::GameOver => break,
+            }
+            run_until(&mut app, 15_000, |a| idle(a) && m(a).game.actor() == Some(HUMAN));
+        }
     }
 
     // Staged scenes on your turn (if the landing ended it, wait for the next).

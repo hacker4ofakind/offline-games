@@ -827,6 +827,15 @@ impl GameScreen {
                         lines.push(("Build, trade, or end your turn.".into(), theme::TEXT));
                         keys.push(("Space", "end turn".into()));
                     }
+                    if g.reroll_possible(HUMAN) {
+                        token_line(&mut lines);
+                        if g.token_usable() {
+                            keys.push(("E", "roll again (1 token)".into()));
+                        }
+                        if g.wait_eligible() {
+                            keys.push(("W", "wait 5 min for a token".into()));
+                        }
+                    }
                     keys.push(("P", "properties".into()));
                     keys.push(("T", "trade".into()));
                 }

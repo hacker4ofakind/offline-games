@@ -900,7 +900,10 @@ impl Game {
                 if matches!(action, Action::Build(_) | Action::Unmortgage(_)) && !self.can_spend(who) {
                     return Err("mid-auction you can only raise cash: sell or mortgage");
                 }
-                if !self.is_human(who) && self.manage_count >= config::BOT_MANAGE_CAP {
+                // Never while in debt: the bot has to be able to raise the
+                // money, and selling and mortgaging run out by themselves.
+                let in_debt = matches!(self.phase, Phase::Debt(_));
+                if !self.is_human(who) && !in_debt && self.manage_count >= config::BOT_MANAGE_CAP {
                     return Err("enough property changes this turn");
                 }
                 self.manage(who, &action)?;

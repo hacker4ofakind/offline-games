@@ -828,3 +828,20 @@ fn rolling_again_is_a_normal_throw() {
     g.resolve_roll(0, 2, 3);
     assert_eq!(g.phase, Phase::Buy { pos: 15 });
 }
+
+#[test]
+fn the_bot_property_cap_never_blocks_raising_money_for_a_debt() {
+    let mut g = game();
+    set_turn(&mut g, 1);
+    g.props[39].owner = Some(1);
+    g.props[37].owner = Some(1);
+    g.manage_count = config::BOT_MANAGE_CAP;
+    g.phase = Phase::PostRoll;
+    assert!(g.apply(1, Action::Mortgage(39)).is_err(), "the cap still holds otherwise");
+    g.players[1].cash = 0;
+    let p = Payment { from: 1, to: Payee::Bank, amount: 200, kind: PayKind::Tax, pos: 4 };
+    g.queue.push_back(p.clone());
+    g.phase = Phase::Debt(p);
+    g.apply(1, Action::Mortgage(39)).unwrap();
+    assert_eq!(g.players[1].cash, 200);
+}

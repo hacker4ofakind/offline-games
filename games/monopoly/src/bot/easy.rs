@@ -19,6 +19,8 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
         return respond(g, me, offer);
     }
     let cash = g.players[me as usize].cash;
+    let style = common::persona(g, me);
+    let reserve = style.easy_reserve;
     match &g.phase {
         Phase::PreRoll => {
             if let Some(a) = manage(brain, g, me) {
@@ -26,7 +28,7 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             }
             if g.trades_this_turn == 0
                 && g.doubles == 0
-                && brain.rng.chance(config::EASY_TRADE_CHANCE)
+                && brain.rng.chance(style.easy_trade_chance)
                 && let Some(t) = random_offer(brain, g, me)
             {
                 return Action::Propose(t, false);
@@ -48,7 +50,7 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
         }
         Phase::Rolled { .. } => Action::Continue,
         Phase::Buy { pos } => {
-            let can = cash - board::price(*pos) >= config::EASY_RESERVE;
+            let can = cash - board::price(*pos) >= reserve;
             if can && !silly(brain) { Action::Buy } else { Action::Decline }
         }
         Phase::Auction(a) => {
@@ -57,12 +59,12 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             let limit = match brain.auction_limit {
                 Some((t, p, l)) if (t, p) == key => l,
                 _ => {
-                    let l = (board::price(a.pos) as f64 * (0.6 + 0.5 * brain.rng.unit())) as i64;
+                    let l = (board::price(a.pos) as f64 * (0.6 + 0.5 * brain.rng.unit()) * style.auction) as i64;
                     brain.auction_limit = Some((key.0, key.1, l));
                     l
                 }
             };
-            match common::next_bid(a.high, limit.min(cash - config::EASY_RESERVE)) {
+            match common::next_bid(a.high, limit.min(cash - reserve)) {
                 Some(bid) => Action::Bid(bid),
                 None => Action::Pass,
             }
@@ -85,13 +87,25 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
 
 fn manage(brain: &mut Brain, g: &Game, me: u8) -> Option<Action> {
     let cash = g.players[me as usize].cash;
-    if g.turn_no >= config::EASY_BUILD_FROM_TURN {
+    let style = common::persona(g, me);
+    if g.turn_no >= style.easy_build_from {
+        // A set it can't build on for a mortgage comes first if it's keen.
+        if style.easy_always_builds
+            && let Some(p) = board::ownables().find(|&p| {
+                g.props[p as usize].owner == Some(me)
+                    && g.props[p as usize].mortgaged
+                    && g.owns_group(me, group_of(p))
+                    && cash >= board::unmortgage_cost(p)
+            })
+        {
+            return Some(Action::Unmortgage(p));
+        }
         let options: Vec<u8> = common::buildable(g, me)
             .into_iter()
-            .filter(|&p| cash - board::house_cost(p) >= config::EASY_BUILD_SPARE)
+            .filter(|&p| cash - board::house_cost(p) >= style.easy_build_spare)
             .collect();
         // Haphazard: any legal spot, and often not at all.
-        if !options.is_empty() && !silly(brain) && brain.rng.chance(0.6) {
+        if !options.is_empty() && (style.easy_always_builds || (!silly(brain) && brain.rng.chance(0.6))) {
             let pick = options[brain.rng.below(options.len() as u32) as usize];
             return Some(Action::Build(pick));
         }
@@ -109,31 +123,18 @@ fn manage(brain: &mut Brain, g: &Game, me: u8) -> Option<Action> {
 
 /// Now and then makes a fair offer for something it has a foot in.
 fn random_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
-    let wanted: Vec<u8> = board::ownables()
-        .filter(|&p| {
-            g.props[p as usize].owner.is_some_and(|o| o != me)
-                && common::tradeable(g, p)
-                && g.owned_in_group(me, group_of(p)) > 0
-        })
-        .collect();
-    if wanted.is_empty() {
+    let mut offers = common::foothold_offers(g, me, g.players[me as usize].cash - 100);
+    if offers.is_empty() {
         return None;
     }
-    let pos = wanted[brain.rng.below(wanted.len() as u32) as usize];
-    let owner = g.props[pos as usize].owner?;
-    let mut t = Trade::new(me, owner);
-    t.get = vec![pos];
-    common::make_fair(g, &mut t);
-    (t.give_cash <= g.players[me as usize].cash - 100
-        && common::trade_gain(g, &t, me) >= 0.0
-        && t.validate(g).is_ok()
-        && !g.recently_rejected(&t, 30))
-    .then_some(t)
+    let pick = brain.rng.below(offers.len() as u32) as usize;
+    Some(offers.swap_remove(pick).1)
 }
 
 /// Same reckoning as Medium, but a beginner haggles harder.
 fn respond(g: &Game, me: u8, offer: &TradeOffer) -> Action {
     let t = &offer.trade;
     let gain = common::trade_gain(g, t, me) + common::leverage(g, t, me, BotKind::Easy, true);
-    common::haggle(g, me, offer, gain, (gain.abs() * 0.35).max(40.0))
+    let margin = (gain.abs() * 0.35).max(40.0) * common::persona(g, me).haggle_margin;
+    common::haggle(g, me, offer, gain, margin)
 }

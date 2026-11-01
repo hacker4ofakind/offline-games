@@ -2,7 +2,7 @@
 //! (difficulty, the event log, the token wait, XP already earned).
 
 use crate::config;
-use crate::game::{BotKind, Event, Game, HUMAN, Rules};
+use crate::game::{BotKind, Event, Game, HUMAN, Rules, Style};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +54,15 @@ pub struct LogEntry {
     pub event: Event,
     /// The match round (your turn count) when it happened.
     pub round: u32,
+    /// What a bot said about it, in character.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remark: Option<Remark>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Remark {
+    pub player: u8,
+    pub text: String,
 }
 
 pub const LOG_KEEP: usize = 400;
@@ -84,7 +93,7 @@ impl Match {
         }
         let mut game = Game::new(seed, seats, rules, cash);
         game.record = true;
-        Match {
+        let mut m = Match {
             difficulty,
             game,
             log: Vec::new(),
@@ -93,6 +102,22 @@ impl Match {
             head_start,
             rolloff_shown: false,
             started_at: config::now_ms(),
+        };
+        m.give_personalities();
+        m
+    }
+
+    /// Each bot gets its seat's personality. Matches saved before there were
+    /// personalities have every bot `Balanced` and get them on load.
+    pub fn give_personalities(&mut self) {
+        let players = &mut self.game.players;
+        if players.iter().any(|p| p.bot.is_some() && p.style != Style::Balanced) {
+            return;
+        }
+        for (seat, p) in players.iter_mut().enumerate().skip(1) {
+            if p.bot.is_some() {
+                p.style = config::BOT_STYLES[(seat - 1) % 3];
+            }
         }
     }
 
@@ -106,7 +131,7 @@ impl Match {
 
     pub fn push_log(&mut self, event: Event) {
         let round = self.game.human_turns;
-        self.log.push(LogEntry { event, round });
+        self.log.push(LogEntry { event, round, remark: None });
         if self.log.len() > LOG_KEEP {
             let cut = self.log.len() - LOG_KEEP;
             self.log.drain(..cut);

@@ -6,6 +6,7 @@
 
 mod auction;
 mod log;
+mod remarks;
 mod property;
 mod render;
 mod trade;
@@ -421,7 +422,11 @@ impl GameScreen {
                 }
                 _ => {}
             }
+            let said = remarks::remark(m, &event);
             m.push_log(event.clone());
+            if let Some(entry) = m.log.last_mut() {
+                entry.remark = said;
+            }
             self.queue.push_back(Step {
                 event,
                 view,

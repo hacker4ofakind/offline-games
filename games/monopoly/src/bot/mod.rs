@@ -89,18 +89,25 @@ pub fn play(brain: &mut Brain, g: &mut Game, me: u8) -> Action {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::Rules;
+    use crate::game::{Rules, Style};
     use rayon::prelude::*;
 
     /// Plays a bots-only game; returns the winner (or the richest player if
     /// it runs past `max_turns`) and the number of turns.
     fn simulate(seats: &[BotKind], rules: Rules, seed: u64, max_turns: u32, rollouts: usize) -> (u8, u32) {
+        simulate_styled(seats, &[], rules, seed, max_turns, rollouts)
+    }
+
+    fn simulate_styled(seats: &[BotKind], styles: &[Style], rules: Rules, seed: u64, max_turns: u32, rollouts: usize) -> (u8, u32) {
         let mut g = Game::new(
             seed,
             seats.iter().map(|&k| Some(k)).collect(),
             rules,
             vec![config::STARTING_CASH; seats.len()],
         );
+        for (p, &style) in g.players.iter_mut().zip(styles) {
+            p.style = style;
+        }
         let mut brains: Vec<Brain> = seats
             .iter()
             .enumerate()
@@ -142,6 +149,63 @@ mod tests {
                 };
                 simulate(seats, rules, seed + 10 * i as u64, 600, 16);
             }
+        }
+    }
+
+    #[test]
+    fn every_personality_plays_legal_games() {
+        use BotKind::*;
+        use Style::*;
+        for (seed, seats) in [[Easy, Easy, Easy], [Medium, Medium, Medium], [Hard, Medium, Easy]].iter().enumerate() {
+            simulate_styled(seats, &[Builder, Trader, Hoarder], Rules::default(), seed as u64 + 40, 600, 16);
+        }
+    }
+
+    #[test]
+    fn personalities_change_how_bots_play() {
+        // Medium on a complete set with some houses each.
+        let on_a_set = |style: Style, houses: u8, cash: i64| {
+            let mut g = table();
+            g.players[2].style = style;
+            g.players[2].cash = cash;
+            g.turn_idx = g.order.iter().position(|&p| p == 2).unwrap();
+            for &p in crate::game::board::Group::Orange.members() {
+                g.props[p as usize].owner = Some(2);
+                g.props[p as usize].houses = houses;
+            }
+            let mut b = brain(&g, 2);
+            decide(&mut b, &g, 2)
+        };
+        assert!(matches!(on_a_set(Style::Balanced, 2, 350), Action::Build(_)));
+        assert!(!matches!(on_a_set(Style::Hoarder, 2, 350), Action::Build(_)), "keeps the cash");
+        assert!(!matches!(on_a_set(Style::Balanced, 3, 500), Action::Build(_)));
+        assert!(matches!(on_a_set(Style::Builder, 4, 500), Action::Build(_)), "goes on to a hotel");
+
+        // Same deal, same bot type: the trader asks less, the hoarder more.
+        let ask = |style: Style| {
+            let mut g = table();
+            g.players[2].style = style;
+            g.props[39].owner = Some(2);
+            let mut t = Trade::new(HUMAN, 2);
+            t.get = vec![39];
+            t.give_cash = 200;
+            let Action::Counter(c) = answer(&mut g, t, 0) else { panic!("should counter") };
+            c.get_cash
+        };
+        assert!(ask(Style::Trader) < ask(Style::Balanced));
+        assert!(ask(Style::Balanced) < ask(Style::Hoarder));
+
+        // And the same offer still always gets the same answer.
+        let mut g = table();
+        g.players[3].style = Style::Trader;
+        g.props[24].owner = Some(3);
+        let mut b = brain(&g, 3);
+        let mut t = Trade::new(HUMAN, 3);
+        t.get = vec![24];
+        t.give_cash = 250;
+        let first = answer_with(&mut b, &mut g, t.clone(), 0);
+        for _ in 0..3 {
+            assert_eq!(answer_with(&mut b, &mut g, t.clone(), 0), first);
         }
     }
 
@@ -325,6 +389,107 @@ mod tests {
         assert!(matches!(decide(&mut b, &g, 2), Action::Mortgage(39) | Action::Bid(_)));
     }
 
+    #[test]
+    fn an_easy_builder_pours_everything_into_houses() {
+        let browns = |style: Style| {
+            let mut g = table();
+            g.turn_idx = g.order.iter().position(|&p| p == 1).unwrap();
+            g.players[1].style = style;
+            g.players[1].cash = 441;
+            g.props[1].owner = Some(1);
+            g.props[3].owner = Some(1);
+            let mut b = brain(&g, 1);
+            while let Action::Build(p) = decide(&mut b, &g, 1) {
+                g.apply(1, Action::Build(p)).unwrap();
+            }
+            (g.props[1].houses, g.props[3].houses, g.players[1].cash)
+        };
+        assert_eq!(browns(Style::Builder), (4, 4, 41));
+        assert_eq!(browns(Style::Hoarder), (0, 0, 441));
+    }
+
+    #[test]
+    fn a_medium_builder_mortgages_idle_land_for_houses() {
+        let mut g = table();
+        g.turn_idx = g.order.iter().position(|&p| p == 2).unwrap();
+        g.players[2].style = Style::Builder;
+        g.players[2].cash = 120;
+        g.props[1].owner = Some(2);
+        g.props[3].owner = Some(2);
+        g.props[39].owner = Some(2);
+        let mut b = brain(&g, 2);
+        assert_eq!(decide(&mut b, &g, 2), Action::Mortgage(39));
+        g.apply(2, Action::Mortgage(39)).unwrap();
+        assert!(matches!(decide(&mut b, &g, 2), Action::Build(_)));
+    }
+
+    /// The lowest cash the Medium bot takes for a lone St. Charles Place.
+    fn lowest_price(style: Style, depth: u8) -> i64 {
+        (0..200)
+            .map(|i| i * 10)
+            .find(|&cash| {
+                let mut g = table();
+                g.players[0].cash = 5000;
+                g.players[2].style = style;
+                g.props[11].owner = Some(2);
+                let mut t = Trade::new(HUMAN, 2);
+                t.get = vec![11];
+                t.give_cash = cash;
+                answer(&mut g, t, depth) == Action::Accept
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn personalities_price_deals_differently() {
+        // A $140 property, as a first offer and after some haggling.
+        for depth in [0, 2] {
+            assert!(lowest_price(Style::Trader, depth) < lowest_price(Style::Balanced, depth));
+            assert!(lowest_price(Style::Balanced, depth) < lowest_price(Style::Hoarder, depth));
+        }
+        assert!(lowest_price(Style::Trader, 0) <= 150, "a fair deal goes through at once");
+        assert!(lowest_price(Style::Hoarder, 2) >= 180, "haggling doesn't wear the hoarder down");
+        assert!(lowest_price(Style::Hoarder, 0) < 280, "but it isn't double the price either");
+    }
+
+    #[test]
+    fn a_trader_asks_for_more_than_the_last_piece_of_a_set() {
+        let offer = |style: Style| {
+            let mut g = table();
+            g.turn_idx = g.order.iter().position(|&p| p == 2).unwrap();
+            g.players[2].style = style;
+            g.props[11].owner = Some(2);
+            g.props[13].owner = Some(HUMAN);
+            let mut b = brain(&g, 2);
+            decide(&mut b, &g, 2)
+        };
+        assert!(matches!(offer(Style::Trader), Action::Propose(t, false) if t.get == vec![13]));
+        assert_eq!(offer(Style::Balanced), Action::Roll);
+    }
+
+    /// No personality should run away with it among bots of one type.
+    /// `cargo test --release -- --ignored --nocapture style_balance`
+    #[test]
+    #[ignore]
+    fn style_balance() {
+        for kind in [BotKind::Easy, BotKind::Medium, BotKind::Hard] {
+            let games = 300u64;
+            let wins = (0..games)
+                .into_par_iter()
+                .map(|seed| {
+                    let r = (seed % 3) as usize;
+                    let styles: Vec<Style> = (0..3).map(|i| config::BOT_STYLES[(i + r) % 3]).collect();
+                    let (w, _) = simulate_styled(&[kind; 3], &styles, Rules::default(), 9000 + seed, 900, 64);
+                    let mut v = [0u32; 3];
+                    v[(0..3).find(|&i| config::BOT_STYLES[i] == styles[w as usize]).unwrap()] += 1;
+                    v
+                })
+                .reduce(|| [0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+            println!("{} x3 over {games} games: builder {}  trader {}  hoarder {}", kind.name(), wins[0], wins[1], wins[2]);
+            assert!(wins.iter().all(|&w| (w as u64) < games * 6 / 10), "{wins:?}");
+        }
+    }
+
     /// Hard beats Medium beats Easy.
     /// `cargo test --release -- --ignored --nocapture bot_strength`
     #[test]
@@ -342,7 +507,10 @@ mod tests {
                     auctions: seed % 2 == 0,
                     ..Rules::default()
                 };
-                let (w, _) = simulate(&seats, rules, 1000 + seed, 900, 64);
+                // And the personalities, so no type always gets the same one.
+                let t = (seed / 3 % 3) as usize;
+                let styles: Vec<Style> = (0..3).map(|i| config::BOT_STYLES[(i + t) % 3]).collect();
+                let (w, _) = simulate_styled(&seats, &styles, rules, 1000 + seed, 900, 64);
                 let mut v = [0u32; 3];
                 v[seats[w as usize].index()] += 1;
                 v

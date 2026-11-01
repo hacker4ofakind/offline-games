@@ -174,6 +174,7 @@ impl SetupScreen {
                 put(buf, x + 1, y + 6 + j as i32, glyph, bold(pc));
                 put(buf, x + 3, y + 6 + j as i32, crate::match_state::BOT_NAMES[j], fg(theme::TEXT));
                 put(buf, x + 10, y + 6 + j as i32, kind.name(), bold(kc));
+                put(buf, x + 17, y + 6 + j as i32, config::BOT_STYLES[j].name(), fg(theme::DIM));
             }
             put(buf, x, y + 10, "Win", fg(theme::DIM));
             put(

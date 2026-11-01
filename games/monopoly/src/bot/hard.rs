@@ -59,7 +59,8 @@ pub fn reserve(g: &Game, me: u8) -> i64 {
         common::landing_cost(g, me, sq, d, mode)
     });
     let worst = markov::quantile(outcomes, config::HARD_RISK);
-    (worst - common::loose_mortgage_value(g, me) / 2).max(config::HARD_MIN_RESERVE)
+    let base = (worst - common::loose_mortgage_value(g, me) / 2).max(config::HARD_MIN_RESERVE);
+    (base as f64 * common::persona(g, me).reserve) as i64
 }
 
 pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
@@ -268,7 +269,8 @@ fn find_trade(brain: &mut Brain, g: &Game, me: u8, reserve: i64) -> Option<Trade
     let cash = g.players[me as usize].cash;
     let spare = cash - reserve;
     let mut targets: Vec<u8> = common::opponents(g, me).collect();
-    targets.retain(|&o| !brain.looked_recently(g, o, config::HARD_TRADE_COOLDOWN));
+    let cooldown = common::scaled(config::HARD_TRADE_COOLDOWN, common::persona(g, me).trade_cooldown);
+    targets.retain(|&o| !brain.looked_recently(g, o, cooldown));
     for owner in targets {
         let mut shapes: Vec<Trade> = Vec::new();
         // Buy the piece that completes one of my sets, for cash or a swap.
@@ -288,6 +290,19 @@ fn find_trade(brain: &mut Brain, g: &Game, me: u8, reserve: i64) -> Option<Trade
                     let mut t = Trade::new(me, owner);
                     t.give = vec![q];
                     t.get = vec![want];
+                    shapes.push(t);
+                }
+            }
+        }
+        // Traders also consider pieces of sets they've only started.
+        if common::persona(g, me).foothold_trades {
+            for q in board::ownables() {
+                if g.props[q as usize].owner == Some(owner)
+                    && common::tradeable(g, q)
+                    && g.owned_in_group(me, group_of(q)) > 0
+                {
+                    let mut t = Trade::new(me, owner);
+                    t.get = vec![q];
                     shapes.push(t);
                 }
             }
@@ -400,7 +415,8 @@ fn respond(brain: &mut Brain, g: &Game, me: u8, offer: &TradeOffer) -> Action {
     // The same rules as everyone: take it at break-even, otherwise ask for
     // the shortfall plus a margin that halves each round.
     let gain = -(short as f64) + common::leverage(g, t, me, BotKind::Hard, false);
-    common::haggle(g, me, offer, gain, (gain.abs() * 0.15).max(20.0))
+    let margin = (gain.abs() * 0.15).max(20.0) * common::persona(g, me).haggle_margin;
+    common::haggle(g, me, offer, gain, margin)
 }
 
 /// The most worth paying: the highest price at which winning the property
@@ -448,7 +464,7 @@ fn auction_limit(brain: &mut Brain, g: &Game, me: u8) -> i64 {
             .filter(|(i, _)| vals[i + 1] >= vals[0] + 0.002)
             .map(|(_, &p)| p)
             .max()
-            .unwrap_or(0)
+            .map_or(0, |p| (p as f64 * common::persona(g, me).auction) as i64 / 10 * 10)
     };
     brain.auction_limit = Some((g.turn_no, a.pos, limit));
     limit

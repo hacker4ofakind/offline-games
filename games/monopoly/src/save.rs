@@ -93,6 +93,7 @@ pub fn load() -> SaveData {
             Ok(mut data) => {
                 if let Some(m) = &mut data.current_match {
                     m.game.record = true;
+                    m.give_personalities();
                 }
                 data
             }
@@ -118,8 +119,22 @@ pub fn store(data: &SaveData) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::Rules;
-    use crate::match_state::Difficulty;
+    use crate::game::{Rules, Style};
+    use crate::match_state::{Difficulty, Match};
+
+    #[test]
+    fn older_matches_get_their_personalities() {
+        let m = Match::new(Difficulty::Hard, Rules::default(), false, 1);
+        let mut text = serde_json::to_string(&m).unwrap();
+        for style in ["Builder", "Trader", "Hoarder"] {
+            text = text.replace(&format!(",\"style\":\"{style}\""), "");
+        }
+        let mut m: Match = serde_json::from_str(&text).unwrap();
+        assert_eq!(m.game.players[1].style, Style::Balanced, "the field is missing");
+        m.give_personalities();
+        let styles: Vec<Style> = m.game.players.iter().map(|p| p.style).collect();
+        assert_eq!(styles, [Style::Balanced, Style::Builder, Style::Trader, Style::Hoarder]);
+    }
 
     /// The whole match survives a save: board, cash, decks, pot, turn, peaks
     /// and the token wait.

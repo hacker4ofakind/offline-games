@@ -11,8 +11,9 @@ use crate::game::trade::{Trade, TradeOffer};
 use crate::game::{Action, BotKind, Game, Phase};
 
 pub fn reserve(g: &Game, me: u8) -> i64 {
-    (config::MEDIUM_BASE_RESERVE + common::max_opponent_rent(g, me) * 3 / 10)
-        .clamp(config::MEDIUM_BASE_RESERVE, config::MEDIUM_MAX_RESERVE)
+    let base = (config::MEDIUM_BASE_RESERVE + common::max_opponent_rent(g, me) * 3 / 10)
+        .clamp(config::MEDIUM_BASE_RESERVE, config::MEDIUM_MAX_RESERVE);
+    (base as f64 * common::persona(g, me).reserve) as i64
 }
 
 pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
@@ -28,7 +29,7 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             }
             if g.trades_this_turn == 0
                 && g.doubles == 0
-                && let Some(t) = swap_offer(brain, g, me)
+                && let Some(t) = swap_offer(brain, g, me).or_else(|| foothold_offer(brain, g, me))
             {
                 return Action::Propose(t, false);
             }
@@ -56,7 +57,7 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             if buy { Action::Buy } else { Action::Decline }
         }
         Phase::Auction(a) => {
-            let worth = (value(g, me, a.pos) * 0.85) as i64;
+            let worth = (value(g, me, a.pos) * 0.85 * common::persona(g, me).auction) as i64;
             if let Some(act) = common::bid_or_raise(g, me, worth, 50) {
                 return act;
             }
@@ -95,26 +96,40 @@ pub fn value(g: &Game, who: u8, pos: u8) -> f64 {
 
 fn manage(g: &Game, me: u8, reserve: i64) -> Option<Action> {
     let cash = g.players[me as usize].cash;
-    // Build up to three houses on the best sets, evenly.
+    // Build up to three houses (by personality) on the best sets, evenly.
+    let style = common::persona(g, me);
+    let target = style.medium_houses;
     let mut options = common::buildable(g, me);
     options.sort_by(|&a, &b| {
         let (ha, hb) = (g.props[a as usize].houses, g.props[b as usize].houses);
         ha.cmp(&hb)
             .then(tier(group_of(b)).total_cmp(&tier(group_of(a))))
     });
-    for p in options {
+    let can_build_more = !options.is_empty();
+    for &p in &options {
         let cost = board::house_cost(p);
         let h = g.props[p as usize].houses;
-        let limit = if h < config::MEDIUM_HOUSE_TARGET { reserve } else { config::MEDIUM_RICH };
+        let limit = if h < target { reserve } else { config::MEDIUM_RICH };
         if cash - cost >= limit {
             return Some(Action::Build(p));
         }
+    }
+    // Keen builders turn idle land into houses.
+    if style.mortgage_to_build
+        && let Some(&p) = options.iter().find(|&&p| g.props[p as usize].houses < target)
+        && let Some(a) = common::mortgage_loose_for(g, me, board::house_cost(p) + reserve)
+    {
+        return Some(a);
     }
     // Lift mortgages when comfortable, sets first.
     let mut mortgaged: Vec<u8> = board::ownables()
         .filter(|&p| g.props[p as usize].owner == Some(me) && g.props[p as usize].mortgaged)
         .collect();
     mortgaged.sort_by_key(|&p| !g.owns_group(me, group_of(p)));
+    // Don't lift what it just mortgaged to build.
+    if style.mortgage_to_build && can_build_more {
+        mortgaged.retain(|&p| g.owns_group(me, group_of(p)));
+    }
     mortgaged
         .into_iter()
         .find(|&p| cash - board::unmortgage_cost(p) >= reserve + 150)
@@ -126,8 +141,9 @@ fn manage(g: &Game, me: u8, reserve: i64) -> Option<Action> {
 /// purchase, with the cash set so the deal is fair by its own reckoning.
 fn swap_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
     let spare = g.players[me as usize].cash - reserve(g, me);
+    let cooldown = common::scaled(config::MEDIUM_TRADE_COOLDOWN, common::persona(g, me).trade_cooldown);
     for (want, owner) in common::set_completers(g, me) {
-        if !common::tradeable(g, want) || brain.looked_recently(g, owner, config::MEDIUM_TRADE_COOLDOWN) {
+        if !common::tradeable(g, want) || brain.looked_recently(g, owner, cooldown) {
             continue;
         }
         brain.trade_looked[owner as usize] = g.turn_no;
@@ -174,8 +190,27 @@ fn swap_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
     None
 }
 
+/// Traders also buy pieces of sets they've only started, the best one for
+/// them from someone they haven't asked lately.
+fn foothold_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
+    let style = common::persona(g, me);
+    if !style.foothold_trades {
+        return None;
+    }
+    let cooldown = common::scaled(config::MEDIUM_TRADE_COOLDOWN, style.trade_cooldown);
+    let spare = g.players[me as usize].cash - reserve(g, me);
+    let t = common::foothold_offers(g, me, spare)
+        .into_iter()
+        .filter(|(_, t)| !brain.looked_recently(g, t.to, cooldown))
+        .max_by(|a, b| a.0.total_cmp(&b.0))?
+        .1;
+    brain.trade_looked[t.to as usize] = g.turn_no;
+    Some(t)
+}
+
 fn respond(g: &Game, me: u8, offer: &TradeOffer) -> Action {
     let t = &offer.trade;
     let gain = common::trade_gain(g, t, me) + common::leverage(g, t, me, BotKind::Medium, true);
-    common::haggle(g, me, offer, gain, (gain.abs() * 0.2).max(20.0))
+    let margin = (gain.abs() * 0.2).max(20.0) * common::persona(g, me).haggle_margin;
+    common::haggle(g, me, offer, gain, margin)
 }

@@ -134,8 +134,25 @@ The shop is closed during any break. All the numbers live in `src/config.rs`.
   straight line to find its break-even, and remembers it, so it haggles
   consistently. It treats every opponent alike.
 
-In 240 three-bot test games Hard won about 180, Medium about 47 and Easy about
-14 (see Tests).
+Each bot also has a **personality**, whatever its difficulty, and says what it
+thinks in the event log now and then:
+
+* **Amber, the builder**, puts money into houses. An Easy Amber spends every
+  penny on them from the start of the match, whenever it's its turn. A Medium
+  Amber keeps half the usual reserve, builds up to hotels and mortgages idle
+  land to pay for them. A Hard Amber keeps half its usual reserve. All of them
+  bid 10% higher.
+* **Jade, the trader**, proposes deals far more often, including for pieces of
+  sets it has only started, not just the last piece. It lets 10% of a deal's
+  face value go on a first offer, so fair deals go through at once.
+* **Rose, the hoarder**, keeps twice the cash (an Easy Rose keeps 200, and only
+  builds with 500 to spare), bids 15% lower, charges 20% of face value extra for
+  what it sells, and doesn't let any difference go when haggling.
+
+The personalities and the numbers behind them live in `src/config.rs`.
+
+In 240 three-bot test games, with the personalities rotated around the types,
+Hard won 172, Medium 53 and Easy 15 (see Tests).
 
 Bot speed (Settings, or the pause menu) is Normal, Fast or Instant; any key
 fast-forwards the current bot's turn.

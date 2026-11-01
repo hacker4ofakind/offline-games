@@ -46,6 +46,32 @@ impl BotKind {
     }
 }
 
+/// A bot's personality, on top of its difficulty: it shifts how much cash the
+/// bot keeps, how keenly it builds, bids and trades, and what it says in the
+/// log. Bots-only games (tests, rollouts) use `Balanced`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Style {
+    #[default]
+    Balanced,
+    /// Spends on houses early and bids up land it can build on.
+    Builder,
+    /// Looks for deals twice as often and meets you sooner when haggling.
+    Trader,
+    /// Sits on a big cash cushion, builds little and bargains hard.
+    Hoarder,
+}
+
+impl Style {
+    pub fn name(self) -> &'static str {
+        match self {
+            Style::Balanced => "balanced",
+            Style::Builder => "builder",
+            Style::Trader => "trader",
+            Style::Hoarder => "hoarder",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Player {
     pub cash: i64,
@@ -58,6 +84,8 @@ pub struct Player {
     pub bankrupt: bool,
     /// `None` = the human.
     pub bot: Option<BotKind>,
+    #[serde(default)]
+    pub style: Style,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -392,6 +420,7 @@ impl Game {
                 cards: Vec::new(),
                 bankrupt: false,
                 bot,
+                style: Style::Balanced,
             })
             .collect();
         let mut rounds = Vec::new();

@@ -5,6 +5,16 @@ use crate::game::board::{self, Group, Kind};
 use crate::game::trade::{Trade, TradeOffer};
 use crate::game::{Action, BotKind, Game, LandMode, Payment, Phase};
 
+/// How `me`'s personality bends its play.
+pub fn persona(g: &Game, me: u8) -> config::Personality {
+    config::personality(g.players[me as usize].style)
+}
+
+/// A count of turns scaled by a personality factor, at least 1.
+pub fn scaled(turns: u32, factor: f64) -> u32 {
+    ((turns as f64 * factor).round() as u32).max(1)
+}
+
 /// Rough desirability of a colour group (orange and red land most often and
 /// have the best rent for the money).
 pub fn tier(g: Group) -> f64 {
@@ -67,7 +77,7 @@ pub fn portfolio(owners: &[Option<u8>], who: u8) -> f64 {
         if mine == n {
             v += price * if grp.is_street() { 1.2 * tier(grp) } else { 0.5 };
         } else if mine + 1 == n && n > 2 {
-            v += price * 0.2;
+            v += price * 0.12;
         }
         // Someone else's set is a threat to everyone else.
         let first = owners[members[0] as usize];
@@ -144,10 +154,12 @@ pub fn make_fair(g: &Game, t: &mut Trade) {
 /// small difference go, as people do to close a deal.
 pub fn haggle(g: &Game, me: u8, offer: &TradeOffer, gain: f64, margin: f64) -> Action {
     let t = &offer.trade;
+    let style = persona(g, me);
+    let face = (t.face_given() + t.face_received()) as f64;
     let tolerance = if offer.depth >= 1 {
-        (0.08 * (t.face_given() + t.face_received()) as f64).max(15.0)
+        (0.08 * face).max(15.0) * style.haggle_slack
     } else {
-        0.0
+        style.first_offer_slack * face
     };
     if gain >= -tolerance {
         return Action::Accept;
@@ -195,7 +207,7 @@ fn assets_given(t: &Trade, who: u8) -> i64 {
 /// Medium and Hard squeeze them for a discount, as people do.
 pub fn leverage(g: &Game, t: &Trade, me: u8, kind: BotKind, submit: bool) -> f64 {
     let partner = if me == t.from { t.to } else { t.from };
-    let mut adj = 0.0;
+    let mut adj = -persona(g, me).sell_premium * assets_given(t, me) as f64;
     if submit && let Some(d) = distress(g, me) {
         adj += net_cash(t, me).max(0) as f64 * (config::DEBT_CASH_WEIGHT[d] - 1.0);
     }
@@ -410,6 +422,26 @@ pub fn set_completers(g: &Game, who: u8) -> Vec<(u8, u8)> {
         }
     }
     v
+}
+
+/// Fair offers to buy a piece of a set `me` already has a foot in, paying at
+/// most `spare`, each with what `me` makes on it.
+pub fn foothold_offers(g: &Game, me: u8, spare: i64) -> Vec<(f64, Trade)> {
+    board::ownables()
+        .filter(|&p| {
+            g.props[p as usize].owner.is_some_and(|o| o != me)
+                && tradeable(g, p)
+                && g.owned_in_group(me, group_of(p)) > 0
+        })
+        .filter_map(|p| {
+            let mut t = Trade::new(me, g.props[p as usize].owner?);
+            t.get = vec![p];
+            make_fair(g, &mut t);
+            let mine = trade_gain(g, &t, me);
+            (t.give_cash <= spare && mine >= 0.0 && t.validate(g).is_ok() && !g.recently_rejected(&t, 30))
+                .then_some((mine, t))
+        })
+        .collect()
 }
 
 /// Whether a property can be part of a trade (no buildings in its set).

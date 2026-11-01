@@ -258,8 +258,9 @@ impl GameScreen {
         let text = if p == HUMAN {
             format!("YOUR TURN  ·  round {}", m.game.human_turns.max(1))
         } else {
-            let kind = m.game.players[p as usize].bot.map_or("", |k| k.name());
-            format!("{}'S TURN  ·  {kind} bot", seat_name(p).to_uppercase())
+            let pl = &m.game.players[p as usize];
+            let kind = pl.bot.map_or("", |k| k.name());
+            format!("{}'S TURN  ·  {kind} {}", seat_name(p).to_uppercase(), pl.style.name())
         };
         let slide = 1.0 - ease_out_cubic(progress(self.banner_at, now, 450));
         let w = text.chars().count() as i32 + 8;
@@ -585,7 +586,7 @@ impl GameScreen {
                 let bob = (pulse(s.t(), 1.2) * 1.4) as i32;
                 put(buf, x - 1 + bob.min(1), y, "▶", bold(theme::GOLD));
             }
-            let kind = pl.bot.map_or(String::new(), |k| k.name().to_lowercase());
+            let kind = pl.bot.map_or(String::new(), |k| format!("{} {}", k.name().to_lowercase(), pl.style.name()));
             let mut name_style = bold(c(color));
             if pl.bankrupt {
                 name_style = name_style.add_modifier(Modifier::CROSSED_OUT);
@@ -892,6 +893,14 @@ impl GameScreen {
             let segs = log::describe(&entry.event, b, skin);
             if segs.is_empty() {
                 continue;
+            }
+            // Newest first, so a remark goes in before the line it follows.
+            if let Some(r) = &entry.remark {
+                let (_, color) = piece(r.player, skin);
+                let said = vec![(format!("  {}: \"{}\"", seat_name(r.player), r.text), mix(color, theme::DIM, 0.45))];
+                for l in wrap_segments(&said, w).into_iter().rev() {
+                    lines.push(l);
+                }
             }
             let wrapped = wrap_segments(&segs, w);
             for l in wrapped.into_iter().rev() {

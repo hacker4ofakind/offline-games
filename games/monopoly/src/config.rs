@@ -1,6 +1,6 @@
 //! Every tunable number in the game lives here.
 
-use crate::game::BotKind;
+use crate::game::{BotKind, Style};
 use crate::match_state::Difficulty;
 use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -220,6 +220,105 @@ pub const HARD_TRADE_COOLDOWN: u32 = 8;
 pub const HARD_SHORTAGE_HOUSES: u8 = 14;
 /// Unowned properties above this count = early game (leave jail quickly).
 pub const HARD_EARLY_UNOWNED: usize = 7;
+
+/// Personalities by seat: Amber, Jade, Rose.
+pub const BOT_STYLES: [Style; 3] = [Style::Builder, Style::Trader, Style::Hoarder];
+
+/// How a personality bends a bot's play. Every bot type applies what fits it.
+pub struct Personality {
+    /// Multiplies Medium's and Hard's cash reserve.
+    pub reserve: f64,
+    /// Multiplies the most it bids in an auction.
+    pub auction: f64,
+    /// Multiplies the turns between trade proposals to the same player.
+    pub trade_cooldown: f64,
+    /// Multiplies the margin it asks above break-even when haggling.
+    pub haggle_margin: f64,
+    /// Extra it charges for what it hands over, as a fraction of face value.
+    pub sell_premium: f64,
+    /// Fraction of the deal's face value it lets go on a first offer.
+    pub first_offer_slack: f64,
+    /// Multiplies the small difference it lets go once haggling.
+    pub haggle_slack: f64,
+    /// Also offers to buy pieces of sets it has a foot in, not just the last
+    /// piece of a set.
+    pub foothold_trades: bool,
+    /// Medium builds up to this level (5 = hotel) with its normal reserve.
+    pub medium_houses: u8,
+    /// Medium mortgages loose land to pay for houses.
+    pub mortgage_to_build: bool,
+    /// Easy starts building from this turn.
+    pub easy_build_from: u32,
+    /// Cash Easy keeps when buying and bidding.
+    pub easy_reserve: i64,
+    /// Cash Easy keeps when building.
+    pub easy_build_spare: i64,
+    /// Easy builds every time it can, instead of when it feels like it.
+    pub easy_always_builds: bool,
+    /// Easy's chance per turn of proposing a trade.
+    pub easy_trade_chance: f64,
+}
+
+pub fn personality(s: Style) -> Personality {
+    let balanced = Personality {
+        reserve: 1.0,
+        auction: 1.0,
+        trade_cooldown: 1.0,
+        haggle_margin: 1.0,
+        sell_premium: 0.0,
+        first_offer_slack: 0.0,
+        haggle_slack: 1.0,
+        foothold_trades: false,
+        medium_houses: MEDIUM_HOUSE_TARGET,
+        mortgage_to_build: false,
+        easy_build_from: EASY_BUILD_FROM_TURN,
+        easy_reserve: EASY_RESERVE,
+        easy_build_spare: EASY_BUILD_SPARE,
+        easy_always_builds: false,
+        easy_trade_chance: EASY_TRADE_CHANCE,
+    };
+    match s {
+        Style::Balanced => balanced,
+        Style::Builder => Personality {
+            reserve: 0.5,
+            auction: 1.1,
+            medium_houses: 5,
+            mortgage_to_build: true,
+            easy_build_from: 0,
+            easy_build_spare: 0,
+            easy_always_builds: true,
+            ..balanced
+        },
+        Style::Trader => Personality {
+            trade_cooldown: 0.5,
+            haggle_margin: 0.6,
+            first_offer_slack: 0.1,
+            haggle_slack: 1.5,
+            foothold_trades: true,
+            easy_build_from: 12,
+            easy_build_spare: 150,
+            easy_trade_chance: 0.25,
+            ..balanced
+        },
+        Style::Hoarder => Personality {
+            reserve: 2.0,
+            auction: 0.85,
+            trade_cooldown: 1.25,
+            haggle_margin: 1.3,
+            sell_premium: 0.2,
+            haggle_slack: 0.0,
+            easy_reserve: 200,
+            easy_build_spare: 500,
+            ..balanced
+        },
+    }
+}
+
+/// A bot only speaks up about small things (rent, jail, auctions) when it
+/// hasn't said anything for this many rounds.
+pub const REMARK_GAP_ROUNDS: u32 = 3;
+/// Rent at or above this is worth a remark from payer or owner.
+pub const REMARK_RENT: i64 = 150;
 
 /// Wall-clock time in milliseconds since the Unix epoch. Everything that must
 /// survive a restart is stored in this unit.

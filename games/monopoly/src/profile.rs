@@ -42,6 +42,7 @@ pub struct Stats {
     pub extra_time_used: u32,
     pub head_starts_used: u32,
     pub forced_trades_used: u32,
+    pub advice_used: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -205,6 +206,15 @@ impl Profile {
         (amount, self.add_xp(amount))
     }
 
+    /// What a lost match costs for the advice used in it, stopping at 0
+    /// tokens. Returns the tokens taken.
+    pub fn pay_advice_loss(&mut self, used: u64) -> u64 {
+        let taken = (used * config::ADVICE_LOSS_TOKENS).min(self.tokens);
+        self.tokens -= taken;
+        self.stats.tokens_spent += taken;
+        taken
+    }
+
     pub fn add_xp(&mut self, amount: u64) -> Vec<LevelUp> {
         self.xp += amount;
         self.stats.xp_earned += amount;
@@ -241,6 +251,10 @@ pub struct MatchReward {
     pub win_xp: u64,
     /// XP already earned during the match for bankrupting bots.
     pub bankrupt_xp: u64,
+    /// Pieces of advice used, and what they cost at the end.
+    pub advice_used: u64,
+    pub advice_xp: u64,
+    pub advice_tokens: u64,
     pub start_level: u32,
     pub start_xp: u64,
     pub level_ups: Vec<LevelUp>,

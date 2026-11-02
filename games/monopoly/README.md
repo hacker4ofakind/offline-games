@@ -100,6 +100,28 @@ minutes (`W`) for one, once per match. The wait blocks everything, bots
 included, and its start time is saved, so closing the game doesn't skip it.
 Bots never use tokens. Monopoly's tokens are separate from Yahtzee's.
 
+## Paid advice
+
+Hard's tools can work for you, at a price. Press the key twice: the first press
+shows the price, the second pays. XP is by Easy / Medium / Hard / Extra Hard.
+
+| Key                  | What you get                                                     | Tokens | XP               |
+|----------------------|------------------------------------------------------------------|--------|------------------|
+| `O`                  | Landing odds for your next throw, on the board, for this turn    | 2      | 3 / 6 / 12 / 20  |
+| `H` in the trade editor | Whether the bot would accept this offer, or is close or far   | 2      | 5 / 9 / 18 / 30  |
+| `H`                  | What Hard would do on the decision in front of you               | 3      | 10 / 20 / 35 / 60 |
+
+When all that's left is to roll or end your turn, the advisor looks for a trade
+with every player. If none would clearly raise your chance of winning, it says
+why and gives everything back. It's off for a payment you can afford, since the
+only answer is to pay; it comes back once you're short and have to raise money.
+
+Tokens go when you use it, and don't count as your one token for the turn or
+towards the 5-minute wait. The XP comes off your win XP at the end (before Double
+XP, and never below 0), so you can't go down in XP or levels. If you lose or
+abandon the match instead, each piece of advice used costs one more token,
+stopping at 0.
+
 ## Shop
 
 | Item                     | Tokens | What it does                                                                 |
@@ -172,7 +194,7 @@ minutes later, and a fresh session starts.
 
 ## Keys
 
-`Space` roll / move / end turn · `P` properties (build `B`, sell `S`, mortgage
+`H` advisor · `O` landing odds · `Space` roll / move / end turn · `P` properties (build `B`, sell `S`, mortgage
 `M`, auto-raise `A`) · `T` trade · `E` roll again · `S` skip a payment · `W` wait
 for a token · `Y` / `N` buy or answer offers · `PgUp` / `PgDn` scroll the log ·
 `Esc` pause (Save & exit, bot speed, sound) · `M` sound on/off in the menus.

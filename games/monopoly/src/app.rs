@@ -448,6 +448,7 @@ impl App {
                         st.played += 1;
                         st.losses += 1;
                         st.abandoned += 1;
+                        s.save.profile.pay_advice_loss(m.advice.used);
                     }
                     self.start_match(difficulty, rules);
                 }
@@ -720,8 +721,11 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
     let profile = &mut s.save.profile;
     let doubled = won && profile.double_xp_active(s.wall);
     let (start_level, start_xp) = (profile.level, profile.xp);
+    let earned = base_xp + margin_xp + speed_xp;
+    let advice_xp = if won { m.advice.xp.min(earned) } else { 0 };
+    let advice_tokens = if won { 0 } else { profile.pay_advice_loss(m.advice.used) };
     let (win_xp, level_ups) = if won {
-        profile.grant_xp(base_xp + margin_xp + speed_xp, s.wall)
+        profile.grant_xp(earned - advice_xp, s.wall)
     } else {
         (0, Vec::new())
     };
@@ -752,6 +756,9 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
         doubled,
         win_xp,
         bankrupt_xp: m.bankrupt_xp.iter().map(|(_, xp)| xp).sum(),
+        advice_used: m.advice.used,
+        advice_xp,
+        advice_tokens,
         start_level,
         start_xp,
         level_ups,
@@ -833,6 +840,51 @@ mod tests {
         app.go(Screen::Shop(ShopScreen::new(&app.s)));
         app.update();
         assert!(matches!(app.screen, Screen::Menu(_)), "the shop is blocked too");
+    }
+
+    fn finish_with_advice(tokens: u64, winner: u8, xp: u64) -> (App, MatchReward) {
+        let mut save = saved_match();
+        save.profile.tokens = tokens;
+        let m = save.current_match.as_mut().unwrap();
+        m.advice = crate::match_state::AdviceLedger { used: 3, xp };
+        m.game.winner = Some(winner);
+        let mut app = restart(&save);
+        let reward = finish_match(&mut app.s).unwrap();
+        (app, reward)
+    }
+
+    #[test]
+    fn advice_costs_xp_on_a_win_and_tokens_on_a_loss() {
+        let (app, r) = finish_with_advice(5, HUMAN, 40);
+        assert_eq!(r.advice_xp, 40);
+        assert_eq!(r.win_xp, r.base_xp + r.margin_xp + r.speed_xp - 40);
+        let level_tokens: u64 = r.level_ups.iter().map(|u| u.tokens).sum();
+        assert_eq!((r.advice_tokens, app.s.save.profile.tokens), (0, 5 + level_tokens), "no tokens taken on a win");
+
+        let (app, r) = finish_with_advice(5, 1, 40);
+        assert_eq!((r.advice_xp, r.win_xp), (0, 0));
+        assert_eq!((r.advice_tokens, app.s.save.profile.tokens), (3, 2));
+    }
+
+    #[test]
+    fn advice_never_takes_you_below_zero() {
+        let (app, r) = finish_with_advice(2, 1, 40);
+        assert_eq!((r.advice_tokens, app.s.save.profile.tokens), (2, 0), "stops at 0 tokens");
+
+        let (app, r) = finish_with_advice(5, HUMAN, 1_000_000);
+        assert_eq!(r.win_xp, 0, "a win can't pay less than nothing");
+        assert_eq!((app.s.save.profile.level, app.s.save.profile.xp), (r.start_level, r.start_xp));
+    }
+
+    #[test]
+    fn abandoning_after_advice_costs_the_loss_tokens() {
+        let mut save = saved_match();
+        save.profile.tokens = 5;
+        save.current_match.as_mut().unwrap().advice.used = 2;
+        let mut app = restart(&save);
+        app.s.open_modal(ModalKind::AbandonMatch(Difficulty::Hard, Rules::default()));
+        app.modal_answer(ModalKind::AbandonMatch(Difficulty::Hard, Rules::default()), true);
+        assert_eq!(app.s.save.profile.tokens, 3);
     }
 
     #[test]

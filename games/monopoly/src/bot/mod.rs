@@ -2,10 +2,11 @@
 //! plus the bot's `Brain` (its own dice for random choices and a few caches),
 //! so the app can run them on a worker thread.
 
+pub mod advice;
 mod common;
 mod easy;
 pub mod fast;
-mod hard;
+pub mod hard;
 pub mod markov;
 mod medium;
 pub mod rollout;

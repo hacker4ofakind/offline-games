@@ -80,6 +80,19 @@ pub struct Match {
     /// Whether the turn-order roll-off has been shown.
     pub rolloff_shown: bool,
     pub started_at: u64,
+    /// Paid advice used this match.
+    #[serde(default)]
+    pub advice: AdviceLedger,
+    /// The turn the landing odds were last paid for.
+    #[serde(default)]
+    pub odds_turn: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdviceLedger {
+    pub used: u64,
+    /// XP owed if you win.
+    pub xp: u64,
 }
 
 impl Match {
@@ -102,6 +115,8 @@ impl Match {
             head_start,
             rolloff_shown: false,
             started_at: config::now_ms(),
+            advice: AdviceLedger::default(),
+            odds_turn: None,
         };
         m.give_personalities();
         m

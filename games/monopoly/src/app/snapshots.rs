@@ -256,6 +256,42 @@ fn snapshots() {
     if !(m(&app).game.current() == HUMAN && m(&app).game.actor() == Some(HUMAN)) {
         assert!(play_until_your_turn(&mut app, 60_000));
     }
+
+    // Paid advice: each press shows the price, the second one pays.
+    app.s.save.profile.tokens += 20;
+    run_for(&mut app, 50);
+    let tokens = app.s.save.profile.tokens;
+    key(&mut app, KeyCode::Char('o'));
+    run_for(&mut app, 50);
+    dump(&mut app, "odds: asking the price", &mut out);
+    assert_eq!(app.s.save.profile.tokens, tokens, "not paid yet");
+    key(&mut app, KeyCode::Char('o'));
+    run_for(&mut app, 50);
+    assert_eq!(app.s.save.profile.tokens, tokens - 2);
+    dump(&mut app, "odds overlay", &mut out);
+    key(&mut app, KeyCode::Char('o'));
+    run_for(&mut app, 50);
+    key(&mut app, KeyCode::Char('h'));
+    key(&mut app, KeyCode::Char('h'));
+    run_for(&mut app, 8_000);
+    // Three more tokens, or none if it found no good trade.
+    let left = app.s.save.profile.tokens;
+    assert!(left == tokens - 5 || left == tokens - 2, "{left} of {tokens}");
+    dump(&mut app, "the advisor's answer", &mut out);
+    key(&mut app, KeyCode::Char('t'));
+    run_for(&mut app, 50);
+    key(&mut app, KeyCode::Char('+'));
+    key(&mut app, KeyCode::Char('h'));
+    run_for(&mut app, 50);
+    dump(&mut app, "trade hint: asking the price", &mut out);
+    key(&mut app, KeyCode::Char('h'));
+    run_for(&mut app, 8_000);
+    assert_eq!(app.s.save.profile.tokens, left - 2);
+    let Screen::Game(screen) = &app.screen else { panic!("not in the match") };
+    assert!(!screen.test_hint_asking(), "the bot never answered the hint");
+    dump(&mut app, "trade hint: the answer", &mut out);
+    key(&mut app, KeyCode::Esc);
+    run_for(&mut app, 50);
     {
         let g = &mut mm(&mut app).game;
         g.phase = Phase::PostRoll;
@@ -528,6 +564,9 @@ fn snapshots() {
     dump(&mut app, "results (win) end", &mut out);
 
     let reward = MatchReward {
+        advice_used: 2,
+        advice_xp: 26,
+        advice_tokens: 0,
         difficulty: Difficulty::Hard,
         won: false,
         rounds: 63,

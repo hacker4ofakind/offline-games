@@ -2,7 +2,8 @@
 //! cards on each side. Also used to write counter-offers.
 
 use crate::app::Services;
-use crate::config;
+use crate::bot::advice::{self, Hint};
+use crate::config::{self, AdviceKind};
 use crate::game::board;
 use crate::game::trade::{Trade, TradeOffer};
 use crate::game::{Action, Game, HUMAN};
@@ -18,6 +19,16 @@ pub enum Outcome {
     None,
     Close,
     Send(Action),
+}
+
+/// The paid hint on this offer.
+pub enum HintState {
+    None,
+    /// Pressed once: showing the price, waiting for the second press.
+    Armed,
+    Note(String),
+    Asking(Trade),
+    Done(Trade, Hint),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,6 +52,7 @@ pub struct TradeEditor {
     counter: Option<u8>,
     forced_available: bool,
     forced: bool,
+    pub hint: HintState,
 }
 
 impl TradeEditor {
@@ -59,6 +71,7 @@ impl TradeEditor {
             counter: None,
             forced_available,
             forced: false,
+            hint: HintState::None,
         }
     }
 
@@ -75,6 +88,20 @@ impl TradeEditor {
         e.get_cards = t.get_cards;
         e.counter = Some(offer.depth);
         e
+    }
+
+    /// The depth this offer reaches the bot at.
+    pub fn depth(&self) -> u8 {
+        self.counter.map_or(0, |d| d + 1)
+    }
+
+    /// The bot's real answer to the hint's question.
+    pub fn answered(&mut self, answer: &Action) {
+        if let HintState::Asking(t) = &self.hint {
+            let t = t.clone();
+            let hint = advice::read_answer(&t, answer);
+            self.hint = HintState::Done(t, hint);
+        }
     }
 
     pub fn trade(&self) -> Trade {
@@ -126,6 +153,9 @@ impl TradeEditor {
         let rows = self.rows(g, self.col);
         self.row = self.row.min(rows.len() - 1);
         let row = rows[self.row];
+        if matches!(self.hint, HintState::Armed | HintState::Note(_)) {
+            self.hint = HintState::None;
+        }
         let cash = if self.col == 0 { &mut self.give_cash } else { &mut self.get_cash };
         match k.code {
             KeyCode::Esc => return Outcome::Close,
@@ -309,6 +339,23 @@ impl TradeEditor {
             }
         };
         put(buf, x0, fy + 2, &check.0, fg(check.1));
+        let hint = match &self.hint {
+            HintState::Armed => {
+                let k = AdviceKind::Hint;
+                Some((format!("Hint: {} tokens, {} XP. Press H again.", k.tokens(), k.xp(m.difficulty)), theme::GOLD))
+            }
+            HintState::Note(n) => Some((n.clone(), theme::RED)),
+            HintState::Asking(_) => Some(("Asking ...".to_string(), theme::DIM)),
+            HintState::Done(old, h) if *old == t => Some(match h {
+                Hint::Accept => (format!("{} would accept this.", seat_name(self.partner)), theme::GREEN),
+                Hint::Close => (format!("{} is close to saying yes.", seat_name(self.partner)), theme::GOLD),
+                Hint::Far => (format!("{} is far from saying yes.", seat_name(self.partner)), theme::RED),
+            }),
+            _ => None,
+        };
+        if let Some((text, color)) = hint {
+            put_right(buf, r.right() as i32 - 4, fy + 2, &text, bold(color));
+        }
         hints(
             buf,
             r,
@@ -319,6 +366,7 @@ impl TradeEditor {
                 ("Tab", "player"),
                 ("Space", "toggle"),
                 ("0-9 +/-", "cash"),
+                ("H", "hint"),
                 ("Enter", if self.counter.is_some() { "send counter" } else { "send offer" }),
                 ("Esc", "cancel"),
             ],

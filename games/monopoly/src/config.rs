@@ -320,6 +320,54 @@ pub const REMARK_GAP_ROUNDS: u32 = 3;
 /// Rent at or above this is worth a remark from payer or owner.
 pub const REMARK_RENT: i64 = 150;
 
+// ---- Paid advice ---------------------------------------------------------------------
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdviceKind {
+    /// The landing odds, for one turn.
+    Odds,
+    /// How close one trade offer is.
+    Hint,
+    /// What Hard would do, for one decision.
+    Advisor,
+}
+
+impl AdviceKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            AdviceKind::Odds => "Landing odds",
+            AdviceKind::Hint => "Trade hint",
+            AdviceKind::Advisor => "Advisor",
+        }
+    }
+
+    /// Paid when you use it.
+    pub fn tokens(self) -> u64 {
+        match self {
+            AdviceKind::Odds | AdviceKind::Hint => 2,
+            AdviceKind::Advisor => 3,
+        }
+    }
+
+    /// Taken from your XP if you win, by difficulty.
+    pub fn xp(self, d: Difficulty) -> u64 {
+        let by_difficulty = match self {
+            AdviceKind::Odds => [3, 6, 12, 20],
+            AdviceKind::Hint => [5, 9, 18, 30],
+            AdviceKind::Advisor => [10, 20, 35, 60],
+        };
+        by_difficulty[d.index()]
+    }
+}
+
+/// Tokens a lost match costs per piece of advice used in it.
+pub const ADVICE_LOSS_TOKENS: u64 = 1;
+/// How long a first press waits for the second one that confirms the price.
+pub const ADVICE_CONFIRM_MS: u64 = 4_000;
+/// A counter this near your offer reads as "close": a fraction of the deal's
+/// face value, with a floor for small deals.
+pub const ADVICE_HINT_CLOSE: f64 = 0.15;
+pub const ADVICE_HINT_CLOSE_MIN: f64 = 60.0;
+
 /// Wall-clock time in milliseconds since the Unix epoch. Everything that must
 /// survive a restart is stored in this unit.
 pub fn now_ms() -> u64 {

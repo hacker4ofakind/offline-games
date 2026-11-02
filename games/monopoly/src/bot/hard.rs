@@ -271,7 +271,68 @@ fn find_trade(brain: &mut Brain, g: &Game, me: u8, reserve: i64) -> Option<Trade
     let mut targets: Vec<u8> = common::opponents(g, me).collect();
     let cooldown = common::scaled(config::HARD_TRADE_COOLDOWN, common::persona(g, me).trade_cooldown);
     targets.retain(|&o| !brain.looked_recently(g, o, cooldown));
+    let wide = common::persona(g, me).foothold_trades;
     for owner in targets {
+        let (_, candidates) = trade_candidates(g, me, owner, spare, wide);
+        if candidates.is_empty() {
+            continue;
+        }
+        brain.trade_looked[owner as usize] = g.turn_no;
+        let mut variants = vec![Variant::Base];
+        variants.extend(candidates.iter().cloned().map(Variant::Trade));
+        let vals = rollout::evaluate(g, me, &variants, brain.rollouts, brain.rng.next_u64());
+        let best = (1..vals.len()).max_by(|&a, &b| vals[a].total_cmp(&vals[b]))?;
+        if vals[best] - vals[0] > config::HARD_TRADE_EDGE {
+            return Some(candidates[best - 1].clone());
+        }
+        return None;
+    }
+    None
+}
+
+/// What looking at every player for a deal came to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TradeSearch {
+    Found(Trade),
+    /// No deal helps a set of yours or theirs.
+    NoDeals,
+    /// There are deals, but none you could afford or that hasn't just been
+    /// turned down.
+    OutOfReach,
+    /// The best deal's change in the chance of winning, too small to matter.
+    NotWorthIt(f64),
+}
+
+/// For the advisor: looks at every opponent, deals on sets only just started
+/// included, and only a clear gain in the chance of winning counts.
+pub fn search_trades(brain: &mut Brain, g: &Game, me: u8) -> TradeSearch {
+    let spare = g.players[me as usize].cash - reserve(g, me);
+    let mut any_shape = false;
+    let mut candidates = Vec::new();
+    for owner in common::opponents(g, me) {
+        let (shapes, found) = trade_candidates(g, me, owner, spare, true);
+        any_shape |= shapes > 0;
+        candidates.extend(found);
+    }
+    if candidates.is_empty() {
+        return if any_shape { TradeSearch::OutOfReach } else { TradeSearch::NoDeals };
+    }
+    let mut variants = vec![Variant::Base];
+    variants.extend(candidates.iter().cloned().map(Variant::Trade));
+    let vals = rollout::evaluate(g, me, &variants, brain.rollouts, brain.rng.next_u64());
+    let best = (1..vals.len()).max_by(|&a, &b| vals[a].total_cmp(&vals[b])).expect("candidates");
+    let edge = vals[best] - vals[0];
+    if edge > config::HARD_TRADE_EDGE {
+        TradeSearch::Found(candidates.swap_remove(best - 1))
+    } else {
+        TradeSearch::NotWorthIt(edge)
+    }
+}
+
+/// The deals with `owner` worth judging: how many shapes there were at all,
+/// and the few that are affordable and fair, best on paper first.
+fn trade_candidates(g: &Game, me: u8, owner: u8, spare: i64, wide: bool) -> (usize, Vec<Trade>) {
+    {
         let mut shapes: Vec<Trade> = Vec::new();
         // Buy the piece that completes one of my sets, for cash or a swap.
         for (want, o) in common::set_completers(g, me) {
@@ -295,7 +356,7 @@ fn find_trade(brain: &mut Brain, g: &Game, me: u8, reserve: i64) -> Option<Trade
             }
         }
         // Traders also consider pieces of sets they've only started.
-        if common::persona(g, me).foothold_trades {
+        if wide {
             for q in board::ownables() {
                 if g.props[q as usize].owner == Some(owner)
                     && common::tradeable(g, q)
@@ -315,6 +376,7 @@ fn find_trade(brain: &mut Brain, g: &Game, me: u8, reserve: i64) -> Option<Trade
                 shapes.push(t);
             }
         }
+        let shape_count = shapes.len();
         // Each shape at a fair price, and a little more generous.
         let mut candidates: Vec<Trade> = Vec::new();
         for shape in shapes {
@@ -331,23 +393,11 @@ fn find_trade(brain: &mut Brain, g: &Game, me: u8, reserve: i64) -> Option<Trade
                 && !g.recently_rejected(t, 60)
                 && plausible(g, t)
         });
-        if candidates.is_empty() {
-            continue;
-        }
-        brain.trade_looked[owner as usize] = g.turn_no;
         // Keep the batch small: the ones that look best on paper.
         candidates.sort_by(|a, b| common::trade_gain(g, b, me).total_cmp(&common::trade_gain(g, a, me)));
         candidates.truncate(5);
-        let mut variants = vec![Variant::Base];
-        variants.extend(candidates.iter().cloned().map(Variant::Trade));
-        let vals = rollout::evaluate(g, me, &variants, brain.rollouts, brain.rng.next_u64());
-        let best = (1..vals.len()).max_by(|&a, &b| vals[a].total_cmp(&vals[b]))?;
-        if vals[best] - vals[0] > config::HARD_TRADE_EDGE {
-            return Some(candidates[best - 1].clone());
-        }
-        return None;
+        (shape_count, candidates)
     }
-    None
 }
 
 /// The deal apart from its cash, as seen by `me` (the side answering).

@@ -117,6 +117,13 @@ impl GameScreen {
                 Some(Event::GoToJail { player, .. }) => Some(*player),
                 _ => None,
             },
+            odds: self.odds_shown(m).map(|odds| {
+                let mut tint = [(0.0, false); 40];
+                for (t, o) in tint.iter_mut().zip(odds) {
+                    *t = (o.chance as f32, o.cost > 0);
+                }
+                tint
+            }),
         }
     }
 
@@ -179,6 +186,50 @@ impl GameScreen {
 
     // ---- the middle of the board ------------------------------------------------
 
+    /// The landing odds, while they're paid for and you're about to throw.
+    fn odds_shown(&self, m: &Match) -> Option<[crate::bot::advice::Odds; 40]> {
+        let g = &m.game;
+        let live = m.odds_turn == Some(g.turn_no)
+            && !self.odds_hidden
+            && self.idle()
+            && g.actor() == Some(HUMAN)
+            && g.pending_trade.is_none()
+            && matches!(g.phase, Phase::PreRoll | Phase::PostRoll);
+        live.then(|| crate::bot::advice::landing_odds(g, HUMAN))
+    }
+
+    /// The likeliest squares for the next throw.
+    fn render_odds(&self, buf: &mut Buffer, r: Rect, odds: &[crate::bot::advice::Odds; 40], m: &Match, s: &Services) {
+        let b = s.save.settings.board;
+        let mut rows: Vec<(usize, crate::bot::advice::Odds)> =
+            odds.iter().copied().enumerate().filter(|(_, o)| o.chance > 0.0).collect();
+        rows.sort_by(|a, b| b.1.chance.total_cmp(&a.1.chance));
+        rows.truncate((r.height as usize).saturating_sub(4).min(12));
+        let w = 46.min(r.width);
+        let h = rows.len() as u16 + 4;
+        let p = ui::centered(r, w, h);
+        ui::panel(buf, p, theme::GOLD, Some(("NEXT THROW", theme::GOLD)), Some(theme::CENTER_BG));
+        let x = p.x as i32 + 2;
+        let right = p.right() as i32 - 3;
+        for (i, (pos, o)) in rows.iter().enumerate() {
+            let y = p.y as i32 + 1 + i as i32;
+            let pos = *pos as u8;
+            let chance = if o.chance < 0.01 { " <1%".to_string() } else { format!("{:>3.0}%", o.chance * 100.0) };
+            put(buf, x, y, &chance, bold(theme::TEXT));
+            put(buf, x + 5, y, &ui::clip(b.name(pos), w as usize - 22), fg(theme::TEXT));
+            let free = board::is_ownable(pos) && m.game.props[pos as usize].owner.is_none();
+            let (cost, color) = if o.cost > 0 {
+                (format!("pay {}", b.money(o.cost)), theme::RED)
+            } else if free {
+                ("for sale".to_string(), theme::GREEN)
+            } else {
+                ("safe".to_string(), theme::DIM)
+            };
+            put_right(buf, right, y, &cost, fg(color));
+        }
+        put_centered(buf, p, p.bottom() as i32 - 2, "O hides this", fg(theme::FAINT));
+    }
+
     fn render_center(&self, buf: &mut Buffer, r: Rect, m: &Match, s: &Services) {
         let now = s.now;
         if !m.rolloff_shown {
@@ -211,6 +262,8 @@ impl GameScreen {
             draw_deed(buf, x, y, pv.sel, s.save.settings.board, &self.view, s.save.profile.skin);
         } else if let (Phase::Buy { pos }, true) = (&g.phase, self.idle() && g.actor() == Some(HUMAN)) {
             self.render_buy(buf, area, m, s, *pos);
+        } else if let Some(odds) = self.odds_shown(m) {
+            self.render_odds(buf, area, &odds, m, s);
         } else {
             self.render_logo_and_dice(buf, area, m, s);
         }
@@ -841,6 +894,18 @@ impl GameScreen {
                     keys.push(("T", "trade".into()));
                 }
                 Phase::GameOver => lines.push(("The match is over.".into(), theme::GOLD)),
+            }
+        }
+        if human && !self.bankrupt_choice {
+            if self.advisor.is_some() {
+                lines.push(("The advisor is thinking ...".into(), theme::DIM));
+            } else if let Some(note) = &self.advisor_note {
+                lines.push((note.clone(), theme::ACCENT));
+            } else if crate::bot::advice::has_a_choice(g, HUMAN) {
+                keys.push(("H", "advisor".into()));
+            }
+            if matches!(g.phase, Phase::PreRoll | Phase::PostRoll) && g.pending_trade.is_none() {
+                keys.push(("O", "odds".into()));
             }
         }
         let mut y = r.y as i32 + 1;

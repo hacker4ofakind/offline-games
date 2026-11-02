@@ -172,6 +172,8 @@ pub struct BoardDraw<'a> {
     pub show_pot: bool,
     /// A seat drawn elsewhere this frame (flying to jail).
     pub hidden: Option<u8>,
+    /// The landing odds overlay: (chance, whether landing there costs).
+    pub odds: Option<[(f32, bool); 40]>,
 }
 
 fn fill(buf: &mut Buffer, c: Cell, bg: Color) {
@@ -229,6 +231,13 @@ fn cell_bg(l: &BoardLayout, d: &BoardDraw, pos: u8) -> Color {
         let k = (1.0 - (head - i as f32).abs() / 1.2).max(0.0);
         let settle = if p > 0.75 { (p - 0.75) * 4.0 } else { 0.0 };
         bg = mix(bg, color, (k * 0.75).max(0.25 * (1.0 - settle)));
+    }
+    if let Some(odds) = &d.odds {
+        let (chance, costs) = odds[pos as usize];
+        if chance > 0.0 {
+            let color = if costs { theme::RED } else { theme::GREEN };
+            bg = mix(bg, color, 0.15 + (chance / 0.2).min(1.0) * 0.5);
+        }
     }
     if let Some((h, color)) = d.highlight
         && h == pos

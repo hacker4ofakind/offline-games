@@ -14,7 +14,8 @@ mod worker;
 
 use crate::anim::{elapsed_ms, progress};
 use crate::app::{ModalKind, Nav, Screen, Services, finish_match};
-use crate::config;
+use crate::bot::advice;
+use crate::config::{self, AdviceKind};
 use crate::game::board::Group;
 use crate::game::cards::DeckKind;
 use crate::game::{Action, CollectWhy, Event, HUMAN, Payee, Phase, View};
@@ -27,8 +28,9 @@ use property::PropertyView;
 use rand::RngExt;
 use ratatui::style::Color;
 use std::collections::VecDeque;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
-use trade::TradeEditor;
+use trade::{HintState, TradeEditor};
 use worker::Worker;
 
 
@@ -119,6 +121,14 @@ pub struct GameScreen {
     auction_bid: i64,
     auction_pos: Option<(u32, u8)>,
     last_frame: Instant,
+    /// Advice pressed once, waiting for the press that confirms the price.
+    advice_armed: Option<(AdviceKind, Instant)>,
+    /// The advisor thinking on its own thread.
+    advisor: Option<Receiver<advice::Advice>>,
+    /// What the advisor said about the decision in front of you.
+    advisor_note: Option<String>,
+    /// The odds were paid for, but you've hidden them for now.
+    odds_hidden: bool,
 }
 
 impl GameScreen {
@@ -175,6 +185,10 @@ impl GameScreen {
             auction_bid: 0,
             auction_pos: None,
             last_frame: now,
+            advice_armed: None,
+            advisor: None,
+            advisor_note: None,
+            odds_hidden: false,
         }
     }
 
@@ -264,6 +278,7 @@ impl GameScreen {
         if let Some(at) = self.closing {
             return if elapsed_ms(at, now) > 650 { Nav::menu(s) } else { Nav::Stay };
         }
+        self.poll_advice(s);
         if self.game_over_at.is_some_and(|at| now >= at) {
             return match finish_match(s) {
                 Some(reward) => Nav::To(Screen::Results(ResultsScreen::new(reward, s))),
@@ -327,7 +342,9 @@ impl GameScreen {
         };
         // A bot's answer that no longer matters (it isn't a bot's move any
         // more) must never leave the worker looking busy.
-        if self.worker.busy() && m.game.actor().is_none_or(|a| a == HUMAN) {
+        // A trade hint is the one question asked on your move.
+        let hint_asked = matches!(&self.mode, Mode::Trade(ed) if matches!(ed.hint, HintState::Asking(_)));
+        if !hint_asked && self.worker.busy() && m.game.actor().is_none_or(|a| a == HUMAN) {
             self.worker.cancel();
         }
         if self.idle() {
@@ -745,6 +762,7 @@ impl GameScreen {
                     s.save.profile.stats.forced_trades_used += 1;
                 }
                 self.message = None;
+                self.advisor_note = None;
                 s.persist();
                 true
             }
@@ -875,6 +893,14 @@ impl GameScreen {
         }
 
         // Your decision.
+        if matches!(k.code, KeyCode::Char('h' | 'H' | 'o' | 'O')) {
+            self.advice_key(k, s);
+            return;
+        }
+        if self.advisor.is_some() {
+            self.say("The advisor is thinking ...", theme::DIM, now);
+            return;
+        }
         if let Some(offer) = &g.pending_trade {
             let offer = offer.clone();
             match k.code {
@@ -1007,6 +1033,159 @@ impl GameScreen {
         }
     }
 
+    /// Takes the tokens now and writes down the XP for the end of the match.
+    /// The tokens don't count as the turn's token, or towards the 5-minute
+    /// wait, so nothing here goes through `spend_token`.
+    fn pay_advice(&mut self, s: &mut Services, kind: AdviceKind) -> bool {
+        if s.save.profile.tokens < kind.tokens() {
+            self.nope(format!("{} costs {} tokens.", kind.name(), kind.tokens()), s.now);
+            return false;
+        }
+        let p = &mut s.save.profile;
+        p.tokens -= kind.tokens();
+        p.stats.tokens_spent += kind.tokens();
+        p.stats.advice_used += 1;
+        let tokens = p.tokens;
+        let m = s.save.current_match.as_mut().unwrap();
+        m.game.tokens.tokens = tokens;
+        m.advice.used += 1;
+        m.advice.xp += kind.xp(m.difficulty);
+        s.play(Sfx::Coins);
+        s.persist();
+        true
+    }
+
+    /// Undoes `pay_advice`, as if it had never been used.
+    fn refund_advice(s: &mut Services, kind: AdviceKind) {
+        let p = &mut s.save.profile;
+        p.tokens += kind.tokens();
+        p.stats.tokens_spent = p.stats.tokens_spent.saturating_sub(kind.tokens());
+        p.stats.advice_used = p.stats.advice_used.saturating_sub(1);
+        let tokens = p.tokens;
+        if let Some(m) = s.save.current_match.as_mut() {
+            m.game.tokens.tokens = tokens;
+            m.advice.used = m.advice.used.saturating_sub(1);
+            m.advice.xp = m.advice.xp.saturating_sub(kind.xp(m.difficulty));
+        }
+        s.play(Sfx::Coins);
+        s.persist();
+    }
+
+    /// `O` and `H` on your decision: the first press shows the price, the
+    /// second pays.
+    fn advice_key(&mut self, k: KeyEvent, s: &mut Services) {
+        let now = s.now;
+        let m = s.save.current_match.as_ref().unwrap();
+        let kind = if matches!(k.code, KeyCode::Char('h' | 'H')) { AdviceKind::Advisor } else { AdviceKind::Odds };
+        if kind == AdviceKind::Odds {
+            if !matches!(m.game.phase, Phase::PreRoll | Phase::PostRoll) || m.game.pending_trade.is_some() {
+                self.nope("The odds are for when you're about to throw.", now);
+                return;
+            }
+            // Already paid this turn: it just shows and hides.
+            if m.odds_turn == Some(m.game.turn_no) {
+                self.odds_hidden = !self.odds_hidden;
+                return;
+            }
+        } else if self.advisor.is_some() {
+            return;
+        } else if !advice::has_a_choice(&m.game, HUMAN) {
+            self.nope("Nothing to decide here: this just has to be paid.", now);
+            return;
+        } else if self.advisor_note.is_some() {
+            self.nope("The advisor has already answered: see ACTIONS.", now);
+            return;
+        }
+        let confirmed = self
+            .advice_armed
+            .is_some_and(|(armed, at)| armed == kind && elapsed_ms(at, now) < config::ADVICE_CONFIRM_MS);
+        if !confirmed {
+            self.advice_armed = Some((kind, now));
+            let (tokens, xp) = (kind.tokens(), kind.xp(m.difficulty));
+            self.say(format!("{}: {tokens} tokens and {xp} XP. Press again to pay.", kind.name()), theme::GOLD, now);
+            return;
+        }
+        self.advice_armed = None;
+        if !self.pay_advice(s, kind) {
+            return;
+        }
+        let m = s.save.current_match.as_mut().unwrap();
+        match kind {
+            AdviceKind::Odds => {
+                m.odds_turn = Some(m.game.turn_no);
+                self.odds_hidden = false;
+            }
+            _ => {
+                let game = m.game.clone();
+                let seed = rand::random::<u64>();
+                let (tx, rx) = channel();
+                std::thread::spawn(move || {
+                    let _ = tx.send(advice::advise(&game, HUMAN, seed));
+                });
+                self.advisor = Some(rx);
+            }
+        }
+        self.message = None;
+    }
+
+    /// Picks up the advisor's answer and the bot's answer to a trade hint.
+    fn poll_advice(&mut self, s: &mut Services) {
+        if let Some(rx) = &self.advisor {
+            match rx.try_recv() {
+                Ok(answer) => {
+                    self.advisor = None;
+                    let b = s.save.settings.board;
+                    self.advisor_note = Some(match answer {
+                        advice::Advice::Do(action, limit) => log::advice_text(&action, limit, b),
+                        advice::Advice::NoGoodTrade(why) => {
+                            Self::refund_advice(s, AdviceKind::Advisor);
+                            log::no_trade_text(&why)
+                        }
+                    });
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => self.advisor = None,
+            }
+        }
+        if let Mode::Trade(ed) = &mut self.mode
+            && matches!(ed.hint, HintState::Asking(_))
+            && let Some(answer) = self.worker.poll()
+        {
+            ed.answered(&answer);
+        }
+    }
+
+    /// `H` in the trade editor: the bot's own brain answers a copy of the
+    /// game, so the hint can't disagree with what it would really say.
+    fn hint_key(&mut self, s: &mut Services) {
+        let Mode::Trade(ed) = &mut self.mode else { return };
+        let m = s.save.current_match.as_ref().unwrap();
+        let t = ed.trade();
+        match &ed.hint {
+            HintState::Asking(_) => return,
+            HintState::Done(old, _) if *old == t => return,
+            HintState::Armed => {}
+            _ => {
+                ed.hint = match t.validate(&m.game) {
+                    Ok(()) => HintState::Armed,
+                    Err(_) => HintState::Note("Finish the offer first.".into()),
+                };
+                return;
+            }
+        }
+        let tokens = AdviceKind::Hint.tokens();
+        if s.save.profile.tokens < tokens {
+            ed.hint = HintState::Note(format!("A hint costs {tokens} tokens."));
+            return;
+        }
+        let mut game = m.game.clone();
+        game.pending_trade = Some(crate::game::trade::TradeOffer { trade: t.clone(), depth: ed.depth() });
+        let bot = t.to;
+        ed.hint = HintState::Asking(t);
+        self.worker.ask(&game, bot);
+        self.pay_advice(s, AdviceKind::Hint);
+    }
+
     fn skip_payment(&mut self, s: &mut Services) {
         let m = s.save.current_match.as_ref().unwrap();
         if m.game.token_usable() {
@@ -1077,8 +1256,19 @@ impl GameScreen {
     }
 
     fn trade_key(&mut self, k: KeyEvent, s: &mut Services) {
+        if matches!(k.code, KeyCode::Char('h' | 'H')) {
+            self.hint_key(s);
+            return;
+        }
         let Mode::Trade(ed) = &mut self.mode else { return };
         let out = ed.key(k, &s.save.current_match.as_ref().unwrap().game);
+        // Leaving: a hint still being worked out must not reach the game.
+        if !matches!(out, trade::Outcome::None) {
+            if matches!(ed.hint, HintState::Asking(_)) {
+                ed.hint = HintState::None;
+            }
+            self.worker.cancel();
+        }
         match out {
             trade::Outcome::None => {}
             trade::Outcome::Close => self.mode = Mode::Board,
@@ -1151,6 +1341,10 @@ impl Step {
 #[cfg(test)]
 impl GameScreen {
     /// Whether an animation step is still playing or queued.
+    pub fn test_hint_asking(&self) -> bool {
+        matches!(&self.mode, Mode::Trade(ed) if matches!(ed.hint, HintState::Asking(_)))
+    }
+
     pub fn test_busy(&self) -> bool {
         !self.idle()
     }

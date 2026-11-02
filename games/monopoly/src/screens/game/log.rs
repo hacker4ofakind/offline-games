@@ -1,10 +1,11 @@
 //! Turning engine events into event-log lines (coloured segments). The log
 //! keeps the events themselves, so the text follows the chosen board.
 
+use crate::bot::hard::TradeSearch;
 use crate::game::board::BoardKind;
 use crate::game::cards::{self, DeckKind};
 use crate::game::trade::Trade;
-use crate::game::{CollectWhy, DiceWhy, Event, HUMAN, LeaveHow, PayKind, Payee};
+use crate::game::{Action, CollectWhy, DiceWhy, Event, HUMAN, LeaveHow, PayKind, Payee};
 use crate::ui::board::{piece, seat_name};
 use crate::ui::theme;
 use ratatui::style::Color;
@@ -64,6 +65,52 @@ fn second_person(phrase: &str) -> String {
 
 fn verb(p: u8, phrase: &str) -> String {
     if p == HUMAN { second_person(phrase) } else { phrase.to_string() }
+}
+
+/// The advisor's answer, in words.
+pub fn advice_text(a: &Action, limit: Option<i64>, b: BoardKind) -> String {
+    let deal = |t: &Trade| {
+        format!(
+            "you give {}, you get {}",
+            side_list(b, &t.give, t.give_cash, t.give_cards),
+            side_list(b, &t.get, t.get_cash, t.get_cards)
+        )
+    };
+    let said = match a {
+        Action::Roll | Action::Continue => "Roll.".to_string(),
+        Action::PayJail => "Pay to leave jail.".to_string(),
+        Action::UseJailCard => "Use your jail card.".to_string(),
+        Action::Buy => "Buy it.".to_string(),
+        Action::Decline => "Don't buy it.".to_string(),
+        Action::Bid(_) => format!("Bid, up to {}.", b.money(limit.unwrap_or(0))),
+        Action::Pass => "Drop out of the auction.".to_string(),
+        Action::Pay => "Pay it.".to_string(),
+        Action::EndTurn => "Nothing more to do: end your turn.".to_string(),
+        Action::Build(p) => format!("Build on {}.", b.name(*p)),
+        Action::Sell(p) => format!("Sell a building on {}.", b.name(*p)),
+        Action::Mortgage(p) => format!("Mortgage {}.", b.name(*p)),
+        Action::Unmortgage(p) => format!("Lift the mortgage on {}.", b.name(*p)),
+        Action::Propose(t, _) => format!("Offer {}: {}.", seat_name(t.to), deal(t)),
+        Action::Accept => "Accept.".to_string(),
+        Action::Reject => "Reject.".to_string(),
+        Action::Counter(t) => format!("Counter: {}.", deal(t)),
+        Action::Bankrupt | Action::BankruptWatch => "There's no saving it: go bankrupt.".to_string(),
+        Action::Reroll | Action::SkipPayment => "Spend a token.".to_string(),
+    };
+    format!("Hard would say: {said}")
+}
+
+/// Why the advisor gave your payment back.
+pub fn no_trade_text(why: &TradeSearch) -> String {
+    let reason = match why {
+        TradeSearch::NotWorthIt(edge) if *edge > 0.0 => {
+            format!("the best deal adds only {:.1}% to your chance of winning", edge * 100.0)
+        }
+        TradeSearch::NotWorthIt(_) => "every deal would lower your chance of winning".to_string(),
+        TradeSearch::OutOfReach => "the deals that would help cost more than you can safely spend, or were just turned down".to_string(),
+        _ => "no deal would help a set of yours".to_string(),
+    };
+    format!("No good trade right now: {reason}. Refunded.")
 }
 
 fn trade_summary(tr: &Trade, b: BoardKind, skin: Option<usize>) -> Vec<Seg> {

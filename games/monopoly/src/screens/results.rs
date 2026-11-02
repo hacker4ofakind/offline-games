@@ -173,12 +173,18 @@ impl ResultsScreen {
                     format!("+{} XP", r.speed_xp),
                     theme::TEXT,
                 ));
+                if r.advice_used > 0 {
+                    lines.push((format!("Advice: {} used", r.advice_used), format!("-{} XP", r.advice_xp), theme::RED));
+                }
                 if r.doubled {
                     lines.push(("Double XP active".into(), "x2".into(), theme::ACCENT));
                 }
                 lines.push(("Total for the win".into(), format!("{} XP", r.win_xp), theme::GOLD));
             } else {
                 lines.push(("No win XP this time.".into(), String::new(), theme::DIM));
+                if r.advice_used > 0 {
+                    lines.push((format!("Advice: {} used", r.advice_used), format!("-{} tokens", r.advice_tokens), theme::RED));
+                }
                 lines.push(("Losing never takes anything away.".into(), String::new(), theme::DIM));
                 lines.push(("Rematch?".into(), String::new(), theme::TEXT));
             }

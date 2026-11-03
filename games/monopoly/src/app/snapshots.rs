@@ -567,6 +567,15 @@ fn snapshots() {
         advice_used: 2,
         advice_xp: 26,
         advice_tokens: 0,
+        recap: [
+            ("Rent earned", "£640 of £910, most from Park Lane."),
+            ("Rent paid", "£1,450 of £2,380, most to Jade."),
+            ("Best trade", "round 14, Rose, +£40 face value, completed your orange set."),
+            ("Worst trade", "round 31, Jade, -£120 face value."),
+            ("Turning point", "round 38, when you lost the lead for good."),
+        ]
+        .map(|(k, t)| (k.to_string(), t.to_string()))
+        .to_vec(),
         difficulty: Difficulty::Hard,
         won: false,
         rounds: 63,
@@ -591,7 +600,7 @@ fn snapshots() {
         currency: BoardKind::Uk,
     };
     app.go(Screen::Results(ResultsScreen::new(reward, &app.s)));
-    run_for(&mut app, 4_000);
+    run_for(&mut app, 5_000);
     dump(&mut app, "results (loss)", &mut out);
 
     // Go bankrupt and watch the bots finish, then stop watching.
@@ -617,7 +626,7 @@ fn snapshots() {
     dump(&mut app, "watching after bankruptcy", &mut out);
     key(&mut app, KeyCode::Char('e'));
     assert!(run_until(&mut app, 8_000, |a| matches!(a.screen, Screen::Results(_))));
-    run_for(&mut app, 4_000);
+    run_for(&mut app, 5_000);
     dump(&mut app, "results after watching", &mut out);
     let _ = LevelUp { level: 1, tokens: 0 };
 

@@ -439,6 +439,7 @@ impl GameScreen {
                 }
                 _ => {}
             }
+            m.recap.note(&event, &view);
             let said = remarks::remark(m, &event);
             m.push_log(event.clone());
             if let Some(entry) = m.log.last_mut() {

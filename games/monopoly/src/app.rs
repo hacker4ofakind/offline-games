@@ -759,6 +759,7 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
         advice_used: m.advice.used,
         advice_xp,
         advice_tokens,
+        recap: m.recap.lines(s.save.settings.board, won),
         start_level,
         start_xp,
         level_ups,

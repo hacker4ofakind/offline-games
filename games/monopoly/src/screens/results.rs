@@ -17,6 +17,7 @@ const COUNT_MS: u64 = 1_200;
 const LINES_AT: u64 = 2_300;
 const XP_AT: u64 = 3_600;
 const XP_MS: u64 = 2_400;
+const RECAP_AT: u64 = LINES_AT + 1_400;
 
 pub struct ResultsScreen {
     r: MatchReward,
@@ -36,6 +37,17 @@ fn simulate(level: u32, xp: u64, add: u64) -> (u32, u64) {
     (l, x)
 }
 
+/// Each recap category in the colour that suits it.
+fn recap_color(label: &str) -> Color {
+    match label {
+        "Rent earned" => theme::GREEN,
+        "Rent paid" => theme::RED,
+        "Best trade" | "Only trade" | "Trades" => theme::PLAYER,
+        "Worst trade" => theme::BOT,
+        _ => theme::ACCENT,
+    }
+}
+
 impl ResultsScreen {
     pub fn new(r: MatchReward, s: &Services) -> Self {
         ResultsScreen {
@@ -48,7 +60,7 @@ impl ResultsScreen {
     }
 
     fn end_ms(&self) -> u64 {
-        if self.r.win_xp > 0 { XP_AT + XP_MS + 400 } else { LINES_AT + 1_200 }
+        if self.r.win_xp > 0 { XP_AT + XP_MS + 400 } else { RECAP_AT + 600 }
     }
 
     fn gained_so_far(&self, now: Instant) -> u64 {
@@ -228,6 +240,34 @@ impl ResultsScreen {
                     |i| anim::rainbow(t * 0.8 + i as f32 * 0.03),
                     ratatui::style::Modifier::BOLD,
                 );
+            }
+        }
+
+        // How the match went, in a few lines.
+        if el >= RECAP_AT && !r.recap.is_empty() {
+            // As wide as the panels above, wrapped, and no taller than the room left.
+            let w = 70i32;
+            let mut rows: Vec<(usize, String, Option<Color>)> = Vec::new();
+            for (i, (label, text)) in r.recap.iter().enumerate() {
+                for (j, line) in ui::wrap(&format!("{label}: {text}"), w as usize - 6).into_iter().enumerate() {
+                    rows.push((i, line, (j == 0).then(|| recap_color(label))));
+                }
+            }
+            let room = (c.bottom() as i32 - 3 - (top + 32) - 2).max(1) as usize;
+            rows.truncate(room);
+            let rp = Rect::new((x0 + (c.width as i32 - w) / 2) as u16, (top + 32) as u16, w as u16, rows.len() as u16 + 2);
+            ui::panel(buf, rp, theme::PANEL, Some(("RECAP", theme::TEXT)), None);
+            for (row, (i, line, label_color)) in rows.iter().enumerate() {
+                if el < RECAP_AT + *i as u64 * 160 {
+                    break;
+                }
+                let (x, y) = (rp.x as i32 + 3, rp.y as i32 + 1 + row as i32);
+                put(buf, x, y, line, fg(theme::TEXT));
+                if let Some(color) = label_color
+                    && let Some(end) = line.find(':')
+                {
+                    put(buf, x, y, &line[..=end], bold(*color));
+                }
             }
         }
 

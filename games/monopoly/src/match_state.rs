@@ -86,6 +86,8 @@ pub struct Match {
     /// The turn the landing odds were last paid for.
     #[serde(default)]
     pub odds_turn: Option<u32>,
+    #[serde(default)]
+    pub recap: crate::recap::Recap,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +119,7 @@ impl Match {
             started_at: config::now_ms(),
             advice: AdviceLedger::default(),
             odds_turn: None,
+            recap: Default::default(),
         };
         m.give_personalities();
         m

@@ -83,6 +83,12 @@ answer, and their counters ask a little more than they need, so meeting them
 partway works (up to 8 offers back and forth, and once haggling has started
 they let a small difference go).
 
+After a match the results screen adds a short recap: the rent you earned (and
+the square that earned most), the rent you paid (and to whom), your best and
+worst trade (by face value;
+one that completed a set counts as the best), and the round when the lead
+changed hands for good.
+
 ## Tokens
 
 At most one per turn, for one of two things:

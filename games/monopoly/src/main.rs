@@ -12,6 +12,7 @@ mod game;
 mod match_state;
 mod pomodoro;
 mod profile;
+mod recap;
 mod save;
 mod screens;
 mod sound;

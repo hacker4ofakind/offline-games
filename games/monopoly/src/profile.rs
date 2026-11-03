@@ -255,6 +255,8 @@ pub struct MatchReward {
     pub advice_used: u64,
     pub advice_xp: u64,
     pub advice_tokens: u64,
+    /// A few lines on how the match went.
+    pub recap: Vec<(String, String)>,
     pub start_level: u32,
     pub start_xp: u64,
     pub level_ups: Vec<LevelUp>,

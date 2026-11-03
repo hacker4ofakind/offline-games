@@ -11,7 +11,7 @@ use crate::pomodoro::{Pomodoro, PomodoroEvent, SharedPomodoro};
 use crate::profile::{MatchReward, ShopItem};
 use crate::save::{self, SaveData};
 use crate::screens::{
-    game::GameScreen, help::HelpScreen, menu::MenuScreen, results::ResultsScreen,
+    badges::BadgesScreen, game::GameScreen, help::HelpScreen, menu::MenuScreen, results::ResultsScreen,
     settings::SettingsScreen, setup::SetupScreen, shop::ShopScreen, stats::StatsScreen,
 };
 use crate::sound::{Sfx, Sound};
@@ -143,6 +143,7 @@ pub enum Screen {
     Game(GameScreen),
     Shop(ShopScreen),
     Stats(StatsScreen),
+    Badges(BadgesScreen),
     Settings(SettingsScreen),
     Help(HelpScreen),
     Results(ResultsScreen),
@@ -155,7 +156,7 @@ impl Screen {
             Screen::Game(x) => x.update(s),
             Screen::Shop(x) => x.update(s),
             Screen::Results(x) => x.update(s),
-            Screen::Setup(_) | Screen::Stats(_) | Screen::Settings(_) | Screen::Help(_) => {
+            Screen::Setup(_) | Screen::Stats(_) | Screen::Badges(_) | Screen::Settings(_) | Screen::Help(_) => {
                 if s.on_break() {
                     Nav::menu(s)
                 } else {
@@ -172,6 +173,7 @@ impl Screen {
             Screen::Game(x) => x.key(k, s),
             Screen::Shop(x) => x.key(k, s),
             Screen::Stats(x) => x.key(k, s),
+            Screen::Badges(x) => x.key(k, s),
             Screen::Settings(x) => x.key(k, s),
             Screen::Help(x) => x.key(k, s),
             Screen::Results(x) => x.key(k, s),
@@ -185,6 +187,7 @@ impl Screen {
             Screen::Game(x) => x.render(buf, area, s),
             Screen::Shop(x) => x.render(buf, area, s),
             Screen::Stats(x) => x.render(buf, area, s),
+            Screen::Badges(x) => x.render(buf, area, s),
             Screen::Settings(x) => x.render(buf, area, s),
             Screen::Help(x) => x.render(buf, area, s),
             Screen::Results(x) => x.render(buf, area, s),
@@ -247,6 +250,13 @@ impl App {
                 theme::GREEN,
             ),
             None => {}
+        }
+
+        // Career badges the stats already earned (from before there were
+        // badges, or a tier crossed at the end of the last session).
+        let wall = s.wall;
+        for b in s.save.profile.award_career(wall) {
+            s.toast(format!("Badge earned: {} {}  ·  +{} tokens", b.icon(), b.name(), b.tokens()), theme::GOLD);
         }
 
         // A 5-minute token wait that was running when the game closed takes
@@ -729,6 +739,7 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
     } else {
         (0, Vec::new())
     };
+    let mut badges = m.badges.clone();
     let st = &mut profile.stats.by_difficulty[d.index()];
     st.played += 1;
     if won {
@@ -739,6 +750,12 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
         st.losses += 1;
     }
     st.best_net_worth = st.best_net_worth.max(g.peak_nw[HUMAN as usize]);
+    for b in crate::badges::wins(&m, margin) {
+        if profile.award(b, s.wall) {
+            badges.push(b);
+        }
+    }
+    badges.extend(profile.award_career(s.wall));
     let mut standings: Vec<(u8, String, i64, bool)> = (0..g.players.len() as u8)
         .map(|p| (p, m.name(p), g.net_worth(p), g.players[p as usize].bankrupt))
         .collect();
@@ -760,6 +777,7 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
         advice_xp,
         advice_tokens,
         recap: m.recap.lines(s.save.settings.board, won),
+        badges,
         start_level,
         start_xp,
         level_ups,
@@ -860,7 +878,12 @@ mod tests {
         assert_eq!(r.advice_xp, 40);
         assert_eq!(r.win_xp, r.base_xp + r.margin_xp + r.speed_xp - 40);
         let level_tokens: u64 = r.level_ups.iter().map(|u| u.tokens).sum();
-        assert_eq!((r.advice_tokens, app.s.save.profile.tokens), (0, 5 + level_tokens), "no tokens taken on a win");
+        let badge_tokens: u64 = r.badges.iter().map(|b| b.tokens()).sum();
+        assert_eq!(
+            (r.advice_tokens, app.s.save.profile.tokens),
+            (0, 5 + level_tokens + badge_tokens),
+            "no tokens taken on a win"
+        );
 
         let (app, r) = finish_with_advice(5, 1, 40);
         assert_eq!((r.advice_xp, r.win_xp), (0, 0));

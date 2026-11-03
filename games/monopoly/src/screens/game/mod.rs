@@ -396,6 +396,7 @@ impl GameScreen {
             return;
         }
         let mut xp_msgs = Vec::new();
+        let mut new_badges = Vec::new();
         for (event, view) in events {
             if let Event::TurnStart { player } = event {
                 self.turn_owner = player;
@@ -440,6 +441,12 @@ impl GameScreen {
                 _ => {}
             }
             m.recap.note(&event, &view);
+            for b in crate::badges::moments(m, &view) {
+                if s.save.profile.award(b, wall) {
+                    m.badges.push(b);
+                    new_badges.push(b);
+                }
+            }
             let said = remarks::remark(m, &event);
             m.push_log(event.clone());
             if let Some(entry) = m.log.last_mut() {
@@ -451,6 +458,16 @@ impl GameScreen {
                 owner: self.turn_owner,
                 turn: self.turn_seen,
             });
+        }
+        // Totals may have crossed a career tier.
+        let career = s.save.profile.award_career(wall);
+        if let Some(m) = s.save.current_match.as_mut() {
+            m.badges.extend(career.iter().copied());
+        }
+        new_badges.extend(career);
+        for b in new_badges {
+            s.play(Sfx::LevelUp);
+            s.toast(format!("Badge earned: {} {}  ·  +{} tokens", b.icon(), b.name(), b.tokens()), theme::GOLD);
         }
         for (text, ups) in xp_msgs {
             s.toast(text, theme::ACCENT);

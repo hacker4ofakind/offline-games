@@ -3,7 +3,7 @@ use crate::app::{Nav, Screen, Services, render_status_strip};
 use crate::game::board::{self, Kind};
 use crate::screens::{
     game::GameScreen, help::HelpScreen, settings::SettingsScreen, setup::SetupScreen,
-    shop::ShopScreen, stats::StatsScreen,
+    shop::ShopScreen, stats::StatsScreen, badges::BadgesScreen,
 };
 use crate::sound::Sfx;
 use crate::ui::board::piece;
@@ -20,6 +20,7 @@ enum Item {
     NewMatch,
     Shop,
     Stats,
+    Badges,
     Settings,
     Help,
     Quit,
@@ -40,6 +41,7 @@ fn items(s: &Services) -> Vec<Item> {
         Item::NewMatch,
         Item::Shop,
         Item::Stats,
+        Item::Badges,
         Item::Settings,
         Item::Help,
         Item::Quit,
@@ -101,6 +103,7 @@ impl MenuScreen {
                     Item::NewMatch => Nav::To(Screen::Setup(SetupScreen::new(s))),
                     Item::Shop => Nav::To(Screen::Shop(ShopScreen::new(s))),
                     Item::Stats => Nav::To(Screen::Stats(StatsScreen::new(s))),
+                    Item::Badges => Nav::To(Screen::Badges(BadgesScreen::new(s))),
                     Item::Settings => Nav::To(Screen::Settings(SettingsScreen::new(s))),
                     Item::Help => Nav::To(Screen::Help(HelpScreen::new(s))),
                     Item::Quit => {
@@ -186,7 +189,7 @@ impl MenuScreen {
         let list = items(s);
         let mw = 56;
         let mx = x0 + (c.width as i32 - mw) / 2;
-        let my = top + 17 + (7 - list.len() as i32);
+        let my = top + 17 + (7 - list.len() as i32).max(-1);
         for (i, item) in list.iter().enumerate() {
             let y = my + i as i32 + 1;
             let sel = i == self.selected;
@@ -204,6 +207,15 @@ impl MenuScreen {
                 Item::NewMatch => "New match".into(),
                 Item::Shop => "Shop".into(),
                 Item::Stats => "Stats".into(),
+                Item::Badges => {
+                    let p = &s.save.profile;
+                    let new = p.badges.iter().filter(|e| !e.seen).count();
+                    let mut l = format!("Badges  ({} of {})", p.badges.len(), crate::badges::Badge::ALL.len());
+                    if new > 0 {
+                        l.push_str(&format!("  ·  {new} new"));
+                    }
+                    l
+                }
                 Item::Settings => "Settings".into(),
                 Item::Help => "How to play".into(),
                 Item::Quit => "Quit".into(),

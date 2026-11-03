@@ -1,5 +1,6 @@
 //! Level, XP, tokens, shop items, skins and lifetime statistics.
 
+use crate::badges::Badge;
 use crate::config::{self, SKINS};
 use crate::match_state::Difficulty;
 use serde::{Deserialize, Serialize};
@@ -63,6 +64,16 @@ pub struct Profile {
     pub skins_owned: Vec<usize>,
     pub skin: Option<usize>,
     pub stats: Stats,
+    pub badges: Vec<EarnedBadge>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EarnedBadge {
+    pub badge: Badge,
+    /// Wall-clock ms.
+    pub at: u64,
+    /// Shown on the Badges screen since it was earned.
+    pub seen: bool,
 }
 
 impl Default for Profile {
@@ -79,6 +90,7 @@ impl Default for Profile {
             skins_owned: Vec::new(),
             skin: None,
             stats: Stats::default(),
+            badges: Vec::new(),
         }
     }
 }
@@ -206,6 +218,26 @@ impl Profile {
         (amount, self.add_xp(amount))
     }
 
+    pub fn has(&self, b: Badge) -> bool {
+        self.badges.iter().any(|e| e.badge == b)
+    }
+
+    /// Gives a badge and its tokens, once. Whether it was new.
+    pub fn award(&mut self, b: Badge, now: u64) -> bool {
+        if self.has(b) {
+            return false;
+        }
+        self.badges.push(EarnedBadge { badge: b, at: now, seen: false });
+        self.tokens += b.tokens();
+        self.stats.tokens_earned += b.tokens();
+        true
+    }
+
+    /// Career tiers the stats have reached and that are new.
+    pub fn award_career(&mut self, now: u64) -> Vec<Badge> {
+        crate::badges::career(&self.stats).into_iter().filter(|&b| self.award(b, now)).collect()
+    }
+
     /// What a lost match costs for the advice used in it, stopping at 0
     /// tokens. Returns the tokens taken.
     pub fn pay_advice_loss(&mut self, used: u64) -> u64 {
@@ -257,6 +289,8 @@ pub struct MatchReward {
     pub advice_tokens: u64,
     /// A few lines on how the match went.
     pub recap: Vec<(String, String)>,
+    /// Badges earned during and at the end of the match.
+    pub badges: Vec<Badge>,
     pub start_level: u32,
     pub start_xp: u64,
     pub level_ups: Vec<LevelUp>,

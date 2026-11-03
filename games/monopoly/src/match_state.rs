@@ -88,6 +88,9 @@ pub struct Match {
     pub odds_turn: Option<u32>,
     #[serde(default)]
     pub recap: crate::recap::Recap,
+    /// Badges earned so far in this match.
+    #[serde(default)]
+    pub badges: Vec<crate::badges::Badge>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,6 +123,7 @@ impl Match {
             advice: AdviceLedger::default(),
             odds_turn: None,
             recap: Default::default(),
+            badges: Vec::new(),
         };
         m.give_personalities();
         m

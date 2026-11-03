@@ -6,6 +6,7 @@
 
 mod anim;
 mod app;
+mod badges;
 mod bot;
 mod config;
 mod game;

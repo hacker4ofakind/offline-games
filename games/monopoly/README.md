@@ -89,6 +89,38 @@ worst trade (by face value;
 one that completed a set counts as the best), and the round when the lead
 changed hands for good.
 
+## Badges
+
+Badges pay tokens once, and the **Badges** screen (main menu) shows every one,
+earned or not, with progress towards the career tiers. You get a toast when
+one is earned, and the results screen lists the match's badges. A match with a
+Head Start or a Forced Trade can't earn the win badges (the first two groups).
+
+| Badge         | How to earn it                                             | Tokens |
+|---------------|------------------------------------------------------------|--------|
+| Rookie / Contender / Elite / Unreal | Win on Easy / Medium / Hard / Extra Hard | 3 / 7 / 15 / 30 |
+| Speedrun      | Win on Hard or Extra Hard in under 40 rounds               | 10     |
+| Blitz         | ... in under 25 rounds                                     | 30     |
+| Landslide     | ... by a margin of 3,000 or more                           | 10     |
+| Wire to Wire  | ... worth the most at the start of every one of your turns | 10     |
+| Comeback      | ... after trailing for 20 of your turns in a row           | 15     |
+| Lone Wolf     | ... without making a trade                                 | 10     |
+| Unassisted    | ... without paid advice                                    | 15     |
+| Solo Wipe     | ... bankrupting all three bots yourself                    | 20     |
+| Tycoon        | Own four complete colour sets at once (any difficulty)     | 15     |
+| Hotelier      | Hotels on every property of two colour sets                | 10     |
+| Logistician   | Own all four railroads                                     | 3      |
+| Jackpot       | Win a Free Parking pot of 750 or more                      | 5      |
+| Antisocial    | Turn down five trade offers in one match                   | 5      |
+| Veteran I-III | 10 / 50 / 100 wins                                         | 5 / 15 / 35 |
+| Landlord I-III | 10,000 / 50,000 / 200,000 rent collected                  | 3 / 10 / 20 |
+| Developer I-III | 50 / 250 / 1,000 houses and hotels built                 | 3 / 10 / 20 |
+
+Each career badge is one emblem that takes the name and colour (bronze, silver,
+gold) of the highest tier you've reached; every tier pays its tokens. Career
+badges count your stats from before badges existed, so you may get some on the
+first start.
+
 ## Tokens
 
 At most one per turn, for one of two things:

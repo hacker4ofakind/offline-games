@@ -368,6 +368,50 @@ pub const ADVICE_CONFIRM_MS: u64 = 4_000;
 pub const ADVICE_HINT_CLOSE: f64 = 0.15;
 pub const ADVICE_HINT_CLOSE_MIN: f64 = 60.0;
 
+// ---- Badges --------------------------------------------------------------------------
+pub fn badge_tokens(b: crate::badges::Badge) -> u64 {
+    use crate::badges::Badge::*;
+    match b {
+        Rookie => 3,
+        Contender => 7,
+        Elite => 15,
+        Unreal => 30,
+        Speedrun => 10,
+        Blitz => 30,
+        Landslide => 10,
+        WireToWire => 10,
+        Comeback => 15,
+        LoneWolf => 10,
+        Unassisted => 15,
+        SoloWipe => 20,
+        Tycoon => 15,
+        Hotelier => 10,
+        Logistician => 3,
+        Jackpot => 5,
+        Antisocial => 5,
+        Veteran1 => 5,
+        Veteran2 => 15,
+        Veteran3 => 35,
+        Landlord1 | Developer1 => 3,
+        Landlord2 | Developer2 => 10,
+        Landlord3 | Developer3 => 20,
+    }
+}
+
+pub const BADGE_SPEEDRUN_ROUNDS: u32 = 40;
+pub const BADGE_BLITZ_ROUNDS: u32 = 25;
+pub const BADGE_LANDSLIDE_MARGIN: i64 = 3_000;
+/// Your turns in a row spent behind before a win counts as a comeback.
+pub const BADGE_COMEBACK_ROUNDS: u32 = 20;
+pub const BADGE_TYCOON_SETS: usize = 4;
+pub const BADGE_HOTELIER_SETS: usize = 2;
+pub const BADGE_JACKPOT: i64 = 750;
+pub const BADGE_ANTISOCIAL_REJECTS: u32 = 5;
+/// Career tiers: wins, rent collected, houses and hotels built.
+pub const BADGE_VETERAN: [i64; 3] = [10, 50, 100];
+pub const BADGE_LANDLORD: [i64; 3] = [10_000, 50_000, 200_000];
+pub const BADGE_DEVELOPER: [i64; 3] = [50, 250, 1_000];
+
 /// Wall-clock time in milliseconds since the Unix epoch. Everything that must
 /// survive a restart is stored in this unit.
 pub fn now_ms() -> u64 {

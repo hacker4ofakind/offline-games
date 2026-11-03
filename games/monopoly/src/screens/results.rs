@@ -18,6 +18,9 @@ const LINES_AT: u64 = 2_300;
 const XP_AT: u64 = 3_600;
 const XP_MS: u64 = 2_400;
 const RECAP_AT: u64 = LINES_AT + 1_400;
+const BADGES_AT: u64 = TABLE_AT + 600;
+/// Between one badge appearing and the next.
+const BADGE_STEP_MS: u64 = 350;
 
 pub struct ResultsScreen {
     r: MatchReward,
@@ -69,6 +72,39 @@ impl ResultsScreen {
             return 0;
         }
         (self.r.win_xp as f32 * ease_in_out((el - XP_AT) as f32 / XP_MS as f32)).round() as u64
+    }
+
+    /// The match's badges as emblems, beside the standings and XP.
+    fn render_badges(&self, buf: &mut Buffer, c: Rect, top: i32, s: &Services) {
+        use crate::screens::badges::{CELL_H, CELL_W, Look, draw_emblem};
+        let el = elapsed_ms(self.opened, s.now);
+        let per_row = 2;
+        let w = per_row * CELL_W + 4;
+        let x = c.x as i32 + (c.width as i32 + 70) / 2 + 3;
+        if x + w > c.right() as i32 {
+            return;
+        }
+        let max_rows = ((c.bottom() as i32 - 4 - (top + 8) - 2) / CELL_H).max(1) as usize;
+        let shown = self.r.badges.len().min(max_rows * per_row as usize);
+        let rows = shown.div_ceil(per_row as usize) as i32;
+        let tokens: u64 = self.r.badges.iter().map(|b| b.tokens()).sum();
+        let title = format!("BADGES  +{tokens} tokens");
+        let p = Rect::new(x as u16, (top + 8) as u16, w as u16, (rows * CELL_H + 1) as u16);
+        ui::panel(buf, p, theme::GOLD, Some((&title, theme::GOLD)), None);
+        for (i, &b) in self.r.badges.iter().take(shown).enumerate() {
+            let at = BADGES_AT + i as u64 * BADGE_STEP_MS;
+            if el < at {
+                break;
+            }
+            let shine = Some(progress(self.opened + Duration::from_millis(at), s.now, 900));
+            let bx = x + 2 + (i as i32 % per_row) * CELL_W;
+            let by = top + 9 + (i as i32 / per_row) * CELL_H;
+            draw_emblem(buf, bx, by, b, Look { have: true, glow: 0.0, shine });
+        }
+        if shown < self.r.badges.len() {
+            let more = format!("+{} more on the Badges screen", self.r.badges.len() - shown);
+            put_centered(buf, p, p.bottom() as i32 - 1, &more, fg(theme::DIM));
+        }
     }
 
     pub fn update(&mut self, s: &mut Services) -> Nav {
@@ -269,6 +305,10 @@ impl ResultsScreen {
                     put(buf, x, y, &line[..=end], bold(*color));
                 }
             }
+        }
+
+        if el >= BADGES_AT && !r.badges.is_empty() {
+            self.render_badges(buf, c, top, s);
         }
 
         let done = el >= self.end_ms();

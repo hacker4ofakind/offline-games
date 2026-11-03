@@ -178,6 +178,24 @@ fn snapshots() {
     app.go(Screen::Help(HelpScreen::new(&app.s)));
     run_for(&mut app, 400);
     dump(&mut app, "help", &mut out);
+    for b in [crate::badges::Badge::Rookie, crate::badges::Badge::Hotelier, crate::badges::Badge::Unreal] {
+        app.s.save.profile.award(b, 0);
+    }
+    app.s.save.profile.stats.rent_collected = 6_500;
+    app.go(Screen::Menu(MenuScreen::new(&app.s)));
+    run_for(&mut app, 300);
+    dump(&mut app, "menu with new badges", &mut out);
+    app.go(Screen::Badges(crate::screens::badges::BadgesScreen::new(&app.s)));
+    run_for(&mut app, 500);
+    dump(&mut app, "badges: new ones shining", &mut out);
+    for _ in 0..3 {
+        key(&mut app, KeyCode::Down);
+    }
+    run_for(&mut app, 1_200);
+    dump(&mut app, "badges: a career tier", &mut out);
+    key(&mut app, KeyCode::Esc);
+    assert!(app.s.save.profile.badges.iter().all(|e| e.seen));
+    app.s.save.profile.tokens -= 3 + 10 + 30;
 
     app.go(Screen::Setup(SetupScreen::new(&app.s)));
     run_for(&mut app, 400);
@@ -567,6 +585,7 @@ fn snapshots() {
         advice_used: 2,
         advice_xp: 26,
         advice_tokens: 0,
+        badges: vec![crate::badges::Badge::Antisocial, crate::badges::Badge::Logistician, crate::badges::Badge::Landlord2],
         recap: [
             ("Rent earned", "£640 of £910, most from Park Lane."),
             ("Rent paid", "£1,450 of £2,380, most to Jade."),

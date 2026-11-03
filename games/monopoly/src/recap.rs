@@ -3,7 +3,7 @@
 //! changed hands for good. Gathered from events as the match plays.
 
 use crate::game::board::{self, BoardKind, Group};
-use crate::game::{Event, HUMAN, PayKind, Payee, View};
+use crate::game::{CollectWhy, Event, HUMAN, PayKind, Payee, View};
 use crate::ui::board::seat_name;
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,10 @@ pub struct Recap {
     pub trades: Vec<TradeNote>,
     /// At the start of each of your turns: whether you were worth the most.
     pub leading: Vec<bool>,
+    /// Trade offers you turned down.
+    pub offers_rejected: u32,
+    /// The biggest Free Parking pot you won.
+    pub biggest_pot: i64,
     /// The last thing that happened was one of your trades.
     last_was_trade: bool,
 }
@@ -86,6 +90,10 @@ impl Recap {
                     t.completed = Some(*group);
                 }
                 self.last_was_trade = true;
+            }
+            Event::TradeRejected { trade } if trade.to == HUMAN => self.offers_rejected += 1,
+            Event::Collected { player: HUMAN, amount, why: CollectWhy::Pot } => {
+                self.biggest_pot = self.biggest_pot.max(*amount);
             }
             Event::TurnStart { player: HUMAN } => {
                 let me = worth(v, HUMAN);

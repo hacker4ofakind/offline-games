@@ -216,6 +216,11 @@ pub fn leverage(g: &Game, t: &Trade, me: u8, kind: BotKind, submit: bool) -> f64
     {
         adj -= config::DEBT_SQUEEZE[d] * assets_given(t, partner) as f64;
     }
+    // A partner who can't buy from the bank yet has nowhere else to go.
+    if kind != BotKind::Easy && g.waiting_for(partner).is_some() {
+        let theirs = if partner == t.from { &t.get } else { &t.give };
+        adj += config::LOCKOUT_SQUEEZE * theirs.iter().map(|&p| board::price(p)).sum::<i64>() as f64;
+    }
     adj
 }
 

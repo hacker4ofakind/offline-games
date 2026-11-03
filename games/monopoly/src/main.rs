@@ -9,6 +9,7 @@ mod app;
 mod badges;
 mod bot;
 mod config;
+mod daily;
 mod game;
 mod match_state;
 mod pomodoro;

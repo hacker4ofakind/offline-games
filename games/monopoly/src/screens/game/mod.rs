@@ -290,7 +290,13 @@ impl GameScreen {
         let Some(m) = s.save.current_match.as_mut() else {
             return Nav::menu(s);
         };
-        m.game.tokens.tokens = tokens;
+        if m.daily.is_some() {
+            // No tokens in a daily challenge, and so no 5-minute wait.
+            m.game.tokens.tokens = 0;
+            m.game.tokens.wait_used = true;
+        } else {
+            m.game.tokens.tokens = tokens;
+        }
 
         // The 5-minute token wait blocks everything.
         if let Some(start) = m.wait_started_at {
@@ -395,6 +401,7 @@ impl GameScreen {
         if events.is_empty() {
             return;
         }
+        let daily = m.daily.is_some();
         let mut xp_msgs = Vec::new();
         let mut new_badges = Vec::new();
         for (event, view) in events {
@@ -405,43 +412,46 @@ impl GameScreen {
                 // the 3-second autosave covers the rest).
                 s.dirty = true;
             }
-            let stats = &mut s.save.profile.stats;
-            match &event {
-                Event::Bought { player: HUMAN, .. } => stats.properties_bought += 1,
-                Event::AuctionEnd { winner: Some(HUMAN), .. } => stats.properties_bought += 1,
-                Event::Built { player: HUMAN, level, .. } => {
-                    if *level == 5 {
-                        stats.hotels_built += 1;
-                    } else {
-                        stats.houses_built += 1;
+            // A daily challenge counts for nothing outside itself.
+            if !daily {
+                let stats = &mut s.save.profile.stats;
+                match &event {
+                    Event::Bought { player: HUMAN, .. } => stats.properties_bought += 1,
+                    Event::AuctionEnd { winner: Some(HUMAN), .. } => stats.properties_bought += 1,
+                    Event::Built { player: HUMAN, level, .. } => {
+                        if *level == 5 {
+                            stats.hotels_built += 1;
+                        } else {
+                            stats.houses_built += 1;
+                        }
                     }
-                }
-                Event::SetCompleted { player: HUMAN, .. } => stats.sets_completed += 1,
-                Event::Paid { from, to, amount, kind: crate::game::PayKind::Rent, .. } => {
-                    if *from == HUMAN {
-                        stats.rent_paid += amount;
+                    Event::SetCompleted { player: HUMAN, .. } => stats.sets_completed += 1,
+                    Event::Paid { from, to, amount, kind: crate::game::PayKind::Rent, .. } => {
+                        if *from == HUMAN {
+                            stats.rent_paid += amount;
+                        }
+                        if *to == Payee::Player(HUMAN) {
+                            stats.rent_collected += amount;
+                        }
                     }
-                    if *to == Payee::Player(HUMAN) {
-                        stats.rent_collected += amount;
+                    Event::GoToJail { player: HUMAN, .. } => stats.times_jailed += 1,
+                    Event::TradeDone { trade, .. } if trade.from == HUMAN || trade.to == HUMAN => {
+                        stats.trades_made += 1
                     }
-                }
-                Event::GoToJail { player: HUMAN, .. } => stats.times_jailed += 1,
-                Event::TradeDone { trade, .. } if trade.from == HUMAN || trade.to == HUMAN => {
-                    stats.trades_made += 1
-                }
-                Event::Bankrupt { player, creditor: Payee::Player(HUMAN) } => {
-                    // Bankrupting a bot pays out right away.
-                    if let Some(kind) = m.game.players[*player as usize].bot {
-                        stats.bots_bankrupted[kind.index()] += 1;
-                        let (xp, ups) = s.save.profile.grant_xp(config::bankrupt_xp(kind), wall);
-                        m.bankrupt_xp.push((*player, xp));
-                        xp_msgs.push((format!("+{xp} XP: you bankrupted {}!", m.name(*player)), ups));
+                    Event::Bankrupt { player, creditor: Payee::Player(HUMAN) } => {
+                        // Bankrupting a bot pays out right away.
+                        if let Some(kind) = m.game.players[*player as usize].bot {
+                            stats.bots_bankrupted[kind.index()] += 1;
+                            let (xp, ups) = s.save.profile.grant_xp(config::bankrupt_xp(kind), wall);
+                            m.bankrupt_xp.push((*player, xp));
+                            xp_msgs.push((format!("+{xp} XP: you bankrupted {}!", m.name(*player)), ups));
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
             m.recap.note(&event, &view);
-            for b in crate::badges::moments(m, &view) {
+            for b in crate::badges::moments(m, &view).into_iter().filter(|_| !daily) {
                 if s.save.profile.award(b, wall) {
                     m.badges.push(b);
                     new_badges.push(b);
@@ -460,7 +470,7 @@ impl GameScreen {
             });
         }
         // Totals may have crossed a career tier.
-        let career = s.save.profile.award_career(wall);
+        let career = if daily { Vec::new() } else { s.save.profile.award_career(wall) };
         if let Some(m) = s.save.current_match.as_mut() {
             m.badges.extend(career.iter().copied());
         }
@@ -1094,6 +1104,10 @@ impl GameScreen {
     fn advice_key(&mut self, k: KeyEvent, s: &mut Services) {
         let now = s.now;
         let m = s.save.current_match.as_ref().unwrap();
+        if m.daily.is_some() {
+            self.nope("No advice in the daily challenge.", now);
+            return;
+        }
         let kind = if matches!(k.code, KeyCode::Char('h' | 'H')) { AdviceKind::Advisor } else { AdviceKind::Odds };
         if kind == AdviceKind::Odds {
             if !matches!(m.game.phase, Phase::PreRoll | Phase::PostRoll) || m.game.pending_trade.is_some() {
@@ -1178,6 +1192,10 @@ impl GameScreen {
     fn hint_key(&mut self, s: &mut Services) {
         let Mode::Trade(ed) = &mut self.mode else { return };
         let m = s.save.current_match.as_ref().unwrap();
+        if m.daily.is_some() {
+            ed.hint = HintState::Note("No advice in the daily challenge.".into());
+            return;
+        }
         let t = ed.trade();
         match &ed.hint {
             HintState::Asking(_) => return,
@@ -1250,7 +1268,7 @@ impl GameScreen {
             self.nope("You can trade on your turn, on your bid in an auction, or while you owe money.", s.now);
             return;
         }
-        let forced = s.save.profile.forced_trade_items > 0 && !m.game.forced_used;
+        let forced = s.save.profile.forced_trade_items > 0 && !m.game.forced_used && m.daily.is_none();
         self.mode = Mode::Trade(TradeEditor::new(&m.game, forced));
         s.play(Sfx::Click);
     }

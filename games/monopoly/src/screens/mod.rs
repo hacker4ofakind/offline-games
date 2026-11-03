@@ -1,4 +1,5 @@
 pub mod badges;
+pub mod daily;
 pub mod game;
 pub mod help;
 pub mod menu;

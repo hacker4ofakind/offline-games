@@ -830,6 +830,39 @@ fn rolling_again_is_a_normal_throw() {
 }
 
 #[test]
+fn the_round_limit_ends_the_match_with_the_richest_winning() {
+    let mut g = game();
+    g.rules.round_limit = Some(2);
+    g.players[2].cash = 9000;
+    g.turn_idx = g.order.iter().position(|&p| p == HUMAN).unwrap();
+    g.human_turns = 2;
+    // Hand the turn round until it would be yours again.
+    let n = g.order.len();
+    for _ in 0..n {
+        g.next_turn();
+    }
+    assert_eq!(g.phase, Phase::GameOver);
+    assert_eq!(g.winner, Some(2));
+}
+
+#[test]
+fn last_in_line_keeps_you_from_buying_until_the_last_player_passes_go() {
+    let mut g = game();
+    g.rules.last_in_line = true;
+    let last = *g.order.last().unwrap();
+    assert!(last != HUMAN, "seed choice: someone else is last");
+    assert_eq!(g.waiting_for(HUMAN), Some(last));
+    assert_eq!(g.waiting_for(last), None, "the bots can always buy");
+    set_turn(&mut g, HUMAN);
+    g.players[0].pos = 10;
+    g.resolve_roll(0, 2, 3); // Pennsylvania Railroad
+    assert_eq!(g.props[15].owner, None);
+    assert_ne!(g.phase, Phase::Buy { pos: 15 }, "it stays with the bank");
+    g.passed_go[last as usize] = true;
+    assert_eq!(g.waiting_for(HUMAN), None);
+}
+
+#[test]
 fn the_bot_property_cap_never_blocks_raising_money_for_a_debt() {
     let mut g = game();
     set_turn(&mut g, 1);

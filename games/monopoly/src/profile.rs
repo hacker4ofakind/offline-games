@@ -44,6 +44,8 @@ pub struct Stats {
     pub head_starts_used: u32,
     pub forced_trades_used: u32,
     pub advice_used: u64,
+    pub daily_completed: u32,
+    pub daily_won: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -65,6 +67,7 @@ pub struct Profile {
     pub skin: Option<usize>,
     pub stats: Stats,
     pub badges: Vec<EarnedBadge>,
+    pub daily: crate::daily::DailyState,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,8 +94,21 @@ impl Default for Profile {
             skin: None,
             stats: Stats::default(),
             badges: Vec::new(),
+            daily: Default::default(),
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DailySummary {
+    pub result: crate::daily::DailyResult,
+    pub twist: &'static str,
+    pub attempt: u8,
+    /// What completing today would add for the streak.
+    pub streak_bonus: u64,
+    /// Whether it counts (false for an attempt that ran past midnight into a
+    /// day already settled).
+    pub counts: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,6 +254,29 @@ impl Profile {
         crate::badges::career(&self.stats).into_iter().filter(|&b| self.award(b, now)).collect()
     }
 
+    /// Pays today's daily for its latest finished attempt and closes it.
+    /// The tokens paid, if there was anything to pay.
+    pub fn complete_daily(&mut self) -> Option<u64> {
+        let d = &mut self.daily;
+        let r = d.result.filter(|_| !d.completed)?;
+        let streak = d.streak_if_completed();
+        let total = r.tokens + d.streak_bonus();
+        d.streak = streak;
+        d.last_completed = Some(d.day);
+        d.completed = true;
+        d.history.push(crate::daily::DailyRecord { day: d.day, place: r.place, won: r.won, tokens: total });
+        if d.history.len() > 60 {
+            d.history.remove(0);
+        }
+        self.tokens += total;
+        self.stats.tokens_earned += total;
+        self.stats.daily_completed += 1;
+        if r.won {
+            self.stats.daily_won += 1;
+        }
+        Some(total)
+    }
+
     /// What a lost match costs for the advice used in it, stopping at 0
     /// tokens. Returns the tokens taken.
     pub fn pay_advice_loss(&mut self, used: u64) -> u64 {
@@ -291,6 +330,8 @@ pub struct MatchReward {
     pub recap: Vec<(String, String)>,
     /// Badges earned during and at the end of the match.
     pub badges: Vec<Badge>,
+    /// For a daily challenge: how the attempt went.
+    pub daily: Option<DailySummary>,
     pub start_level: u32,
     pub start_xp: u64,
     pub level_ups: Vec<LevelUp>,

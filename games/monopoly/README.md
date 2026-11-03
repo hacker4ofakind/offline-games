@@ -89,6 +89,30 @@ worst trade (by face value;
 one that completed a set counts as the best), and the round when the lead
 changed hands for good.
 
+## Daily challenge
+
+A short match a day, from **Daily challenge** in the main menu, with its own
+save slot (your regular match is left alone). It's 20 rounds against the Hard
+lineup; it ends after your 20th turn (or if you go bankrupt), and the richest
+player wins. There's no paid advice, no tokens to spend, no Head Start or
+Forced Trade, no XP and no badges inside it.
+
+Each weekday has its twist: Monday everyone starts with 3,000; Tuesday everyone
+starts with three random properties; Wednesday the bank has only 12 houses and
+4 hotels; Thursday you start with 800; Friday the Free Parking pot starts at
+1,500; Saturday you can't buy (or bid) until the last player in the turn order
+passes GO, and the bots charge extra for property meanwhile; Sunday you start
+with a random complete set, a house on each, and only 500, while the bots get
+one property each.
+
+You get up to three attempts, each with its own dice. Starting another cancels
+what the last one would have paid. **Complete** pays the latest finished
+attempt and closes the day; if the day ends first, it pays by itself. It pays 2
+tokens, one more or less for every 500 your peak net worth beats or trails the
+bots' average peak (0 to 10), plus +1 per day in a row you've completed one (up
+to +7). Two badges count them: Regular (5 / 25 / 100 completed) and Champion
+(1 / 10 / 50 finished worth the most).
+
 ## Badges
 
 Badges pay tokens once, and the **Badges** screen (main menu) shows every one,
@@ -115,6 +139,8 @@ Head Start or a Forced Trade can't earn the win badges (the first two groups).
 | Veteran I-III | 10 / 50 / 100 wins                                         | 5 / 15 / 35 |
 | Landlord I-III | 10,000 / 50,000 / 200,000 rent collected                  | 3 / 10 / 20 |
 | Developer I-III | 50 / 250 / 1,000 houses and hotels built                 | 3 / 10 / 20 |
+| Regular I-III | 5 / 25 / 100 daily challenges completed                    | 3 / 10 / 20 |
+| Champion I-III | 1 / 10 / 50 daily challenges finished worth the most      | 5 / 15 / 30 |
 
 Each career badge is one emblem that takes the name and colour (bronze, silver,
 gold) of the highest tier you've reached; every tier pays its tokens. Career

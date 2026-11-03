@@ -178,6 +178,12 @@ fn describe_raw(e: &Event, b: BoardKind, skin: Option<usize>) -> Vec<Seg> {
             };
             vec![who(*player, skin), t(how)]
         }
+        Event::LockedOut { player, pos, waiting } => vec![
+            who(*player, skin),
+            dim(" can't buy "),
+            place(b, *pos),
+            dim(format!(" until {} passes GO", seat_name(*waiting))),
+        ],
         Event::JailFail { player, attempt } => {
             vec![who(*player, skin), dim(format!(" stays in jail ({attempt}/3)"))]
         }

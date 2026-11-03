@@ -106,6 +106,9 @@ pub const DEBT_OFFER_DISCOUNT: [f64; 2] = [0.1, 0.2];
 /// The discount Medium and Hard demand, as a fraction of the face value of
 /// what a player in debt hands over (they know you need the money).
 pub const DEBT_SQUEEZE: [f64; 2] = [0.2, 0.35];
+/// The premium Medium and Hard charge, as a fraction of face value, for
+/// property sold to a player who may not buy from the bank yet.
+pub const LOCKOUT_SQUEEZE: f64 = 0.25;
 /// Safety cap on build/sell/mortgage actions a bot may take in one turn.
 pub const BOT_MANAGE_CAP: u32 = 40;
 
@@ -368,6 +371,42 @@ pub const ADVICE_CONFIRM_MS: u64 = 4_000;
 pub const ADVICE_HINT_CLOSE: f64 = 0.15;
 pub const ADVICE_HINT_CLOSE_MIN: f64 = 60.0;
 
+// ---- Daily challenge -----------------------------------------------------------------
+pub struct DailyConfig {
+    pub rounds: u32,
+    pub attempts: u8,
+    /// Score tokens: the base, one more or less per `tokens_step` your peak
+    /// net worth beats or trails the bots' average peak, up to the max.
+    pub base_tokens: u64,
+    pub tokens_step: i64,
+    pub max_score_tokens: u64,
+    /// +1 per day in a row, up to this.
+    pub max_streak_bonus: u64,
+    pub deep_pockets_cash: i64,
+    pub head_start_props: usize,
+    pub crisis_houses: u8,
+    pub crisis_hotels: u8,
+    pub shoestring_cash: i64,
+    pub jackpot_pot: i64,
+    pub empire_cash: i64,
+}
+
+pub const DAILY: DailyConfig = DailyConfig {
+    rounds: 20,
+    attempts: 3,
+    base_tokens: 2,
+    tokens_step: 500,
+    max_score_tokens: 10,
+    max_streak_bonus: 7,
+    deep_pockets_cash: 3_000,
+    head_start_props: 3,
+    crisis_houses: 12,
+    crisis_hotels: 4,
+    shoestring_cash: 800,
+    jackpot_pot: 1_500,
+    empire_cash: 500,
+};
+
 // ---- Badges --------------------------------------------------------------------------
 pub fn badge_tokens(b: crate::badges::Badge) -> u64 {
     use crate::badges::Badge::*;
@@ -395,6 +434,12 @@ pub fn badge_tokens(b: crate::badges::Badge) -> u64 {
         Landlord1 | Developer1 => 3,
         Landlord2 | Developer2 => 10,
         Landlord3 | Developer3 => 20,
+        Regular1 => 3,
+        Regular2 => 10,
+        Regular3 => 20,
+        Champion1 => 5,
+        Champion2 => 15,
+        Champion3 => 30,
     }
 }
 
@@ -411,6 +456,9 @@ pub const BADGE_ANTISOCIAL_REJECTS: u32 = 5;
 pub const BADGE_VETERAN: [i64; 3] = [10, 50, 100];
 pub const BADGE_LANDLORD: [i64; 3] = [10_000, 50_000, 200_000];
 pub const BADGE_DEVELOPER: [i64; 3] = [50, 250, 1_000];
+/// Daily challenges completed, and won.
+pub const BADGE_REGULAR: [i64; 3] = [5, 25, 100];
+pub const BADGE_CHAMPION: [i64; 3] = [1, 10, 50];
 
 /// Wall-clock time in milliseconds since the Unix epoch. Everything that must
 /// survive a restart is stored in this unit.

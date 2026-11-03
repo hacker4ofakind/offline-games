@@ -3,7 +3,7 @@ use crate::app::{Nav, Screen, Services, render_status_strip};
 use crate::game::board::{self, Kind};
 use crate::screens::{
     game::GameScreen, help::HelpScreen, settings::SettingsScreen, setup::SetupScreen,
-    shop::ShopScreen, stats::StatsScreen, badges::BadgesScreen,
+    shop::ShopScreen, stats::StatsScreen, badges::BadgesScreen, daily::DailyScreen,
 };
 use crate::sound::Sfx;
 use crate::ui::board::piece;
@@ -18,6 +18,7 @@ use std::time::Instant;
 enum Item {
     Continue,
     NewMatch,
+    Daily,
     Shop,
     Stats,
     Badges,
@@ -39,6 +40,7 @@ fn items(s: &Services) -> Vec<Item> {
     }
     v.extend([
         Item::NewMatch,
+        Item::Daily,
         Item::Shop,
         Item::Stats,
         Item::Badges,
@@ -101,6 +103,7 @@ impl MenuScreen {
                 return match item {
                     Item::Continue => Nav::To(Screen::Game(GameScreen::new(s))),
                     Item::NewMatch => Nav::To(Screen::Setup(SetupScreen::new(s))),
+                    Item::Daily => Nav::To(Screen::Daily(DailyScreen::new(s))),
                     Item::Shop => Nav::To(Screen::Shop(ShopScreen::new(s))),
                     Item::Stats => Nav::To(Screen::Stats(StatsScreen::new(s))),
                     Item::Badges => Nav::To(Screen::Badges(BadgesScreen::new(s))),
@@ -189,7 +192,7 @@ impl MenuScreen {
         let list = items(s);
         let mw = 56;
         let mx = x0 + (c.width as i32 - mw) / 2;
-        let my = top + 17 + (7 - list.len() as i32).max(-1);
+        let my = top + 17 + (7 - list.len() as i32).max(-2);
         for (i, item) in list.iter().enumerate() {
             let y = my + i as i32 + 1;
             let sel = i == self.selected;
@@ -205,6 +208,18 @@ impl MenuScreen {
                     )
                 }
                 Item::NewMatch => "New match".into(),
+                Item::Daily => {
+                    let d = &s.save.profile.daily;
+                    let twist = crate::daily::Twist::of(crate::daily::today()).name();
+                    let state = if d.completed {
+                        "done for today".to_string()
+                    } else if d.attempts == 0 {
+                        "new".to_string()
+                    } else {
+                        format!("{} of {} tries", d.attempts, crate::config::DAILY.attempts)
+                    };
+                    format!("Daily challenge  ({twist} · {state})")
+                }
                 Item::Shop => "Shop".into(),
                 Item::Stats => "Stats".into(),
                 Item::Badges => {

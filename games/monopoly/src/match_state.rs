@@ -91,6 +91,9 @@ pub struct Match {
     /// Badges earned so far in this match.
     #[serde(default)]
     pub badges: Vec<crate::badges::Badge>,
+    /// Set for a daily challenge attempt.
+    #[serde(default)]
+    pub daily: Option<crate::daily::DailyTag>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +127,7 @@ impl Match {
             odds_turn: None,
             recap: Default::default(),
             badges: Vec::new(),
+            daily: None,
         };
         m.give_personalities();
         m

@@ -69,6 +69,48 @@ pub struct SaveData {
     pub pomodoro: Pomodoro,
     pub current_match: Option<Match>,
     pub settings: Settings,
+    /// The daily challenge's own slot. While it's being played it swaps
+    /// places with `current_match` (and `playing_daily` is set).
+    #[serde(default)]
+    pub daily_match: Option<Match>,
+    #[serde(default)]
+    pub playing_daily: bool,
+}
+
+impl SaveData {
+    /// Puts the daily's match where the game screen plays from.
+    pub fn enter_daily(&mut self) {
+        if !self.playing_daily {
+            std::mem::swap(&mut self.current_match, &mut self.daily_match);
+            self.playing_daily = true;
+        }
+    }
+
+    /// Puts the regular match back.
+    pub fn leave_daily(&mut self) {
+        if self.playing_daily {
+            std::mem::swap(&mut self.current_match, &mut self.daily_match);
+            self.playing_daily = false;
+        }
+    }
+
+    /// A new day: an unclaimed finished attempt pays out by itself, an
+    /// unfinished one is dropped. Returns what was paid.
+    pub fn daily_rollover(&mut self, today: i64) -> Option<u64> {
+        if self.playing_daily || self.profile.daily.day == today {
+            return None;
+        }
+        let paid = self.profile.complete_daily();
+        let d = &mut self.profile.daily;
+        d.day = today;
+        d.attempts = 0;
+        d.result = None;
+        d.completed = false;
+        if self.daily_match.as_ref().is_some_and(|m| m.daily.is_none_or(|t| t.day != today)) {
+            self.daily_match = None;
+        }
+        paid
+    }
 }
 
 pub fn data_dir() -> PathBuf {
@@ -91,7 +133,9 @@ pub fn load() -> SaveData {
     match fs::read_to_string(&path) {
         Ok(text) => match serde_json::from_str::<SaveData>(&text) {
             Ok(mut data) => {
-                if let Some(m) = &mut data.current_match {
+                // Closed in the middle of a daily: the regular match goes back.
+                data.leave_daily();
+                for m in data.current_match.iter_mut().chain(data.daily_match.iter_mut()) {
                     m.game.record = true;
                     m.give_personalities();
                 }

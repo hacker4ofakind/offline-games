@@ -11,7 +11,7 @@ use crate::pomodoro::{Pomodoro, PomodoroEvent, SharedPomodoro};
 use crate::profile::{MatchReward, ShopItem};
 use crate::save::{self, SaveData};
 use crate::screens::{
-    badges::BadgesScreen, game::GameScreen, help::HelpScreen, menu::MenuScreen, results::ResultsScreen,
+    badges::BadgesScreen, daily::DailyScreen, game::GameScreen, help::HelpScreen, menu::MenuScreen, results::ResultsScreen,
     settings::SettingsScreen, setup::SetupScreen, shop::ShopScreen, stats::StatsScreen,
 };
 use crate::sound::{Sfx, Sound};
@@ -144,6 +144,7 @@ pub enum Screen {
     Shop(ShopScreen),
     Stats(StatsScreen),
     Badges(BadgesScreen),
+    Daily(DailyScreen),
     Settings(SettingsScreen),
     Help(HelpScreen),
     Results(ResultsScreen),
@@ -156,7 +157,7 @@ impl Screen {
             Screen::Game(x) => x.update(s),
             Screen::Shop(x) => x.update(s),
             Screen::Results(x) => x.update(s),
-            Screen::Setup(_) | Screen::Stats(_) | Screen::Badges(_) | Screen::Settings(_) | Screen::Help(_) => {
+            Screen::Setup(_) | Screen::Stats(_) | Screen::Badges(_) | Screen::Daily(_) | Screen::Settings(_) | Screen::Help(_) => {
                 if s.on_break() {
                     Nav::menu(s)
                 } else {
@@ -174,6 +175,7 @@ impl Screen {
             Screen::Shop(x) => x.key(k, s),
             Screen::Stats(x) => x.key(k, s),
             Screen::Badges(x) => x.key(k, s),
+            Screen::Daily(x) => x.key(k, s),
             Screen::Settings(x) => x.key(k, s),
             Screen::Help(x) => x.key(k, s),
             Screen::Results(x) => x.key(k, s),
@@ -188,6 +190,7 @@ impl Screen {
             Screen::Shop(x) => x.render(buf, area, s),
             Screen::Stats(x) => x.render(buf, area, s),
             Screen::Badges(x) => x.render(buf, area, s),
+            Screen::Daily(x) => x.render(buf, area, s),
             Screen::Settings(x) => x.render(buf, area, s),
             Screen::Help(x) => x.render(buf, area, s),
             Screen::Results(x) => x.render(buf, area, s),
@@ -290,7 +293,14 @@ impl App {
     fn apply(&mut self, nav: Nav) {
         match nav {
             Nav::Stay => {}
-            Nav::To(screen) => self.go(screen),
+            Nav::To(screen) => {
+                // Anywhere but the match itself, the regular match is back in
+                // its place.
+                if !matches!(screen, Screen::Game(_)) {
+                    self.s.save.leave_daily();
+                }
+                self.go(screen)
+            }
             Nav::Quit => {
                 self.s.persist();
                 self.quit = true;
@@ -302,6 +312,15 @@ impl App {
         self.s.now = Instant::now();
         self.s.wall = config::now_ms();
         let wall = self.s.wall;
+        if !matches!(self.screen, Screen::Game(_))
+            && let Some(paid) = self.s.save.daily_rollover(crate::daily::today())
+        {
+            self.s.toast(format!("Your last daily challenge paid {paid} tokens."), theme::GOLD);
+            for b in self.s.save.profile.award_career(wall) {
+                self.s.toast(format!("Badge earned: {} {}  ·  +{} tokens", b.icon(), b.name(), b.tokens()), theme::GOLD);
+            }
+            self.s.persist();
+        }
 
         let event = if self.s.now.duration_since(self.last_pomodoro_sync) >= POMODORO_SYNC_EVERY {
             self.last_pomodoro_sync = self.s.now;
@@ -717,6 +736,12 @@ pub fn begin_match(s: &mut Services, difficulty: Difficulty, rules: Rules) {
 /// Called by the game screen when a match ends: stats, win XP, results.
 pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
     let m = s.save.current_match.take()?;
+    if m.daily.is_some() {
+        let reward = finish_daily(s, m);
+        s.save.leave_daily();
+        s.persist();
+        return Some(reward);
+    }
     let g = &m.game;
     let d = m.difficulty;
     let won = g.winner == Some(HUMAN);
@@ -778,6 +803,7 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
         advice_tokens,
         recap: m.recap.lines(s.save.settings.board, won),
         badges,
+        daily: None,
         start_level,
         start_xp,
         level_ups,
@@ -786,6 +812,66 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
     };
     s.persist();
     Some(reward)
+}
+
+/// A finished daily attempt: nothing is paid until you complete the day.
+fn finish_daily(s: &mut Services, m: Match) -> MatchReward {
+    let g = &m.game;
+    let tag = m.daily.expect("a daily");
+    let worth: Vec<i64> = (0..g.players.len() as u8).map(|p| g.net_worth(p)).collect();
+    let place = 1 + worth.iter().filter(|&&w| w > worth[HUMAN as usize]).count() as u8;
+    let bot_peaks = m.bot_peaks();
+    let bots_peak = bot_peaks.iter().sum::<i64>() / bot_peaks.len().max(1) as i64;
+    let peak = g.peak_nw[HUMAN as usize];
+    let result = crate::daily::DailyResult {
+        place,
+        won: g.winner == Some(HUMAN),
+        net_worth: worth[HUMAN as usize],
+        peak,
+        bots_peak,
+        tokens: crate::daily::score_tokens(peak, bots_peak),
+    };
+    let d = &mut s.save.profile.daily;
+    let counts = d.day == tag.day && !d.completed;
+    if counts {
+        d.result = Some(result);
+    }
+    let mut standings: Vec<(u8, String, i64, bool)> = (0..g.players.len() as u8)
+        .map(|p| (p, m.name(p), worth[p as usize], g.players[p as usize].bankrupt))
+        .collect();
+    standings.sort_by_key(|(_, _, nw, out)| (*out, std::cmp::Reverse(*nw)));
+    let p = &s.save.profile;
+    MatchReward {
+        difficulty: m.difficulty,
+        won: result.won,
+        rounds: g.human_turns,
+        net_worth: result.net_worth,
+        bot_peaks,
+        margin: 0,
+        base_xp: 0,
+        margin_xp: 0,
+        speed_xp: 0,
+        doubled: false,
+        win_xp: 0,
+        bankrupt_xp: 0,
+        advice_used: 0,
+        advice_xp: 0,
+        advice_tokens: 0,
+        recap: m.recap.lines(s.save.settings.board, result.won),
+        badges: Vec::new(),
+        daily: Some(crate::profile::DailySummary {
+            result,
+            twist: crate::daily::Twist::of(tag.day).name(),
+            attempt: tag.attempt,
+            streak_bonus: p.daily.streak_bonus(),
+            counts,
+        }),
+        start_level: p.level,
+        start_xp: p.xp,
+        level_ups: Vec::new(),
+        standings,
+        currency: s.save.settings.board,
+    }
 }
 
 impl Nav {
@@ -909,6 +995,63 @@ mod tests {
         app.s.open_modal(ModalKind::AbandonMatch(Difficulty::Hard, Rules::default()));
         app.modal_answer(ModalKind::AbandonMatch(Difficulty::Hard, Rules::default()), true);
         assert_eq!(app.s.save.profile.tokens, 3);
+    }
+
+    /// A finished daily attempt at `place`, played from its own slot.
+    fn finish_a_daily(app: &mut App, richest: bool) -> MatchReward {
+        let day = app.s.save.profile.daily.day;
+        app.s.save.profile.daily.attempts += 1;
+        let mut m = crate::daily::new_match(day, app.s.save.profile.daily.attempts);
+        m.game.players[0].cash = if richest { 20_000 } else { 100 };
+        m.game.peak_nw[0] = m.game.net_worth(0);
+        m.game.winner = Some(if richest { HUMAN } else { 1 });
+        app.s.save.daily_match = Some(m);
+        app.s.save.enter_daily();
+        finish_match(&mut app.s).unwrap()
+    }
+
+    #[test]
+    fn a_daily_keeps_the_regular_match_and_pays_on_complete() {
+        let mut app = restart(&saved_match());
+        let regular = app.s.save.current_match.as_ref().unwrap().started_at;
+        app.s.save.daily_rollover(crate::daily::today());
+        let tokens = app.s.save.profile.tokens;
+        let xp = app.s.save.profile.xp;
+
+        let r = finish_a_daily(&mut app, false);
+        assert!(!app.s.save.playing_daily);
+        assert_eq!(app.s.save.current_match.as_ref().unwrap().started_at, regular, "the regular match is back");
+        assert_eq!(r.daily.as_ref().unwrap().result.place, 4);
+        assert_eq!(app.s.save.profile.tokens, tokens, "nothing paid before Complete");
+
+        // A second, better attempt replaces the first.
+        let r = finish_a_daily(&mut app, true);
+        let res = r.daily.unwrap().result;
+        assert!(res.won && res.tokens == 10);
+        assert_eq!(app.s.save.profile.complete_daily(), Some(10 + 1));
+        assert_eq!(app.s.save.profile.tokens, tokens + 11);
+        assert_eq!(app.s.save.profile.complete_daily(), None, "once a day");
+        let st = &app.s.save.profile.stats;
+        assert_eq!((st.daily_completed, st.daily_won), (1, 1));
+        assert_eq!(app.s.save.profile.xp, xp, "no XP from a daily");
+        assert_eq!(st.by_difficulty[Difficulty::Hard.index()].played, 0, "nor match stats");
+    }
+
+    #[test]
+    fn a_new_day_pays_an_unclaimed_daily_and_drops_an_unfinished_one() {
+        let mut app = restart(&saved_match());
+        let today = crate::daily::today();
+        app.s.save.daily_rollover(today - 1);
+        finish_a_daily(&mut app, true);
+        let tokens = app.s.save.profile.tokens;
+        // An unfinished second attempt.
+        app.s.save.daily_match = Some(crate::daily::new_match(today - 1, 2));
+        assert_eq!(app.s.save.daily_rollover(today), Some(11));
+        assert_eq!(app.s.save.profile.tokens, tokens + 11);
+        assert!(app.s.save.daily_match.is_none());
+        let d = &app.s.save.profile.daily;
+        assert_eq!((d.day, d.attempts, d.completed), (today, 0, false));
+        assert_eq!(d.streak_if_completed(), 2, "yesterday counts towards the streak");
     }
 
     #[test]

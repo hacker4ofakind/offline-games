@@ -271,7 +271,7 @@ impl GameScreen {
             self.render_game_over(buf, r, m, s);
         }
         if self.bankrupt_choice {
-            render_bankrupt_choice(buf, area, s);
+            render_bankrupt_choice(buf, area, s, m.daily.is_none());
         }
 
         // Bottom lines: message, bank and pot.
@@ -520,8 +520,18 @@ impl GameScreen {
     }
 
     fn render_game_over(&self, buf: &mut Buffer, r: Rect, m: &Match, s: &Services) {
-        let won = m.game.winner == Some(HUMAN);
-        let text = if won { "YOU WIN!" } else { "BANKRUPT" };
+        let g = &m.game;
+        let won = g.winner == Some(HUMAN);
+        // A round-limited match you finished: your place, not a bankruptcy.
+        let place = (g.rules.round_limit.is_some() && !g.players[HUMAN as usize].bankrupt).then(|| {
+            let me = g.net_worth(HUMAN);
+            1 + (1..g.players.len() as u8).filter(|&p| g.net_worth(p) > me).count()
+        });
+        let text = match place {
+            Some(p) => ["1ST PLACE", "2ND PLACE", "3RD PLACE", "4TH PLACE"][p - 1],
+            None if won => "YOU WIN!",
+            None => "BANKRUPT",
+        };
         let t = s.t();
         let w = bigtext::width(text);
         let x = r.x as i32 + (r.width as i32 - w) / 2;
@@ -530,11 +540,20 @@ impl GameScreen {
         bigtext::draw_shadowed(buf, x, y, text, Color::Rgb(30, 30, 40), |col, row| {
             if won {
                 anim::rainbow(t * 0.6 + col as f32 * 0.025 + row as f32 * 0.04)
+            } else if place.is_some() {
+                mix(theme::GOLD, theme::FAINT, 0.2 * pulse(t + col as f32 * 0.05, 3.0))
             } else {
                 mix(theme::RED, theme::FAINT, 0.2 * pulse(t + col as f32 * 0.05, 3.0))
             }
         });
-        if !won && let Some(w) = m.game.winner {
+        if let Some(limit) = g.rules.round_limit.filter(|_| place.is_some()) {
+            let who = match g.winner {
+                Some(w) if w != HUMAN => format!("{} is worth the most", seat_name(w)),
+                _ => "you're worth the most".to_string(),
+            };
+            let line = format!("{limit} rounds are up: {who}.");
+            put_centered(buf, r, y + 6, &line, bold(theme::TEXT).bg(theme::MODAL_BG));
+        } else if !won && let Some(w) = g.winner {
             let (glyph, color) = piece(w, s.save.profile.skin);
             put_centered(buf, r, y + 6, &format!("{glyph} {} wins the match", seat_name(w)), bold(color).bg(theme::MODAL_BG));
         }
@@ -896,7 +915,7 @@ impl GameScreen {
                 Phase::GameOver => lines.push(("The match is over.".into(), theme::GOLD)),
             }
         }
-        if human && !self.bankrupt_choice {
+        if human && !self.bankrupt_choice && m.daily.is_none() {
             if self.advisor.is_some() {
                 lines.push(("The advisor is thinking ...".into(), theme::DIM));
             } else if let Some(note) = &self.advisor_note {
@@ -1142,16 +1161,16 @@ fn render_offer(buf: &mut Buffer, area: Rect, m: &Match, s: &Services, offer: &c
 }
 
 /// The three ways out when the debt can't be paid.
-fn render_bankrupt_choice(buf: &mut Buffer, area: Rect, s: &Services) {
+fn render_bankrupt_choice(buf: &mut Buffer, area: Rect, s: &Services, can_watch: bool) {
     let r = ui::centered(area, 60, 11);
     ui::panel(buf, r, theme::RED, Some(("BANKRUPT?", theme::RED)), Some(theme::MODAL_BG));
     put_centered(buf, r, r.y as i32 + 2, "Selling everything still can't cover this debt.", fg(theme::TEXT));
     let glow = mix(theme::GOLD, theme::TEXT, 0.3 * pulse(s.t(), 1.3));
-    let options = [
-        ("B", "Declare bankruptcy: the match ends now"),
-        ("S", "Declare bankruptcy and watch the bots finish"),
-        ("Esc", "Not yet: go back"),
-    ];
+    let mut options = vec![("B", "Declare bankruptcy: the match ends now")];
+    if can_watch {
+        options.push(("S", "Declare bankruptcy and watch the bots finish"));
+    }
+    options.push(("Esc", "Not yet: go back"));
     for (i, (k, d)) in options.iter().enumerate() {
         let y = r.y as i32 + 4 + i as i32 * 2;
         put(buf, r.x as i32 + 4, y, k, bold(glow));

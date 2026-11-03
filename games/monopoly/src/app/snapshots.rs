@@ -195,6 +195,57 @@ fn snapshots() {
     dump(&mut app, "badges: a career tier", &mut out);
     key(&mut app, KeyCode::Esc);
     assert!(app.s.save.profile.badges.iter().all(|e| e.seen));
+
+    // The daily challenge: fresh, then with a finished attempt to complete.
+    app.go(Screen::Daily(crate::screens::daily::DailyScreen::new(&app.s)));
+    run_for(&mut app, 300);
+    dump(&mut app, "daily challenge (new)", &mut out);
+    {
+        let d = &mut app.s.save.profile.daily;
+        d.attempts = 1;
+        d.result = Some(crate::daily::DailyResult { place: 2, won: false, net_worth: 3_900, peak: 4_300, bots_peak: 3_600, tokens: 3 });
+        d.history.push(crate::daily::DailyRecord { day: d.day - 2, place: 1, won: true, tokens: 9 });
+        d.history.push(crate::daily::DailyRecord { day: d.day - 1, place: 3, won: false, tokens: 3 });
+        d.last_completed = Some(d.day - 1);
+        d.streak = 2;
+    }
+    key(&mut app, KeyCode::Char('r'));
+    run_for(&mut app, 200);
+    dump(&mut app, "daily challenge (a result, try again?)", &mut out);
+    let tokens = app.s.save.profile.tokens;
+    key(&mut app, KeyCode::Char('c'));
+    run_for(&mut app, 200);
+    assert_eq!(app.s.save.profile.tokens, tokens + 3 + 3);
+    dump(&mut app, "daily challenge (completed)", &mut out);
+    app.s.save.profile.tokens = tokens;
+
+    // The end of a daily's 20 rounds, on the board.
+    let mut dm = crate::daily::new_match(app.s.save.profile.daily.day, 3);
+    dm.rolloff_shown = true;
+    dm.game.human_turns = 20;
+    dm.game.winner = Some(2);
+    dm.game.phase = Phase::GameOver;
+    app.s.save.daily_match = Some(dm);
+    app.s.save.enter_daily();
+    app.go(Screen::Game(GameScreen::new(&app.s)));
+    run_for(&mut app, 600);
+    dump(&mut app, "daily: the rounds are up", &mut out);
+    app.s.save.leave_daily();
+    app.s.save.daily_match = None;
+
+    // A daily attempt's results screen.
+    let mut dm = crate::daily::new_match(app.s.save.profile.daily.day, 2);
+    dm.game.winner = Some(2);
+    dm.game.human_turns = 20;
+    app.s.save.daily_match = Some(dm);
+    app.s.save.enter_daily();
+    let reward = crate::app::finish_match(&mut app.s).unwrap();
+    app.go(Screen::Results(ResultsScreen::new(reward, &app.s)));
+    run_for(&mut app, 4_500);
+    dump(&mut app, "results (daily)", &mut out);
+    app.go(Screen::Menu(MenuScreen::new(&app.s)));
+    run_for(&mut app, 200);
+    dump(&mut app, "menu with the daily", &mut out);
     app.s.save.profile.tokens -= 3 + 10 + 30;
 
     app.go(Screen::Setup(SetupScreen::new(&app.s)));
@@ -586,6 +637,7 @@ fn snapshots() {
         advice_xp: 26,
         advice_tokens: 0,
         badges: vec![crate::badges::Badge::Antisocial, crate::badges::Badge::Logistician, crate::badges::Badge::Landlord2],
+        daily: None,
         recap: [
             ("Rent earned", "£640 of £910, most from Park Lane."),
             ("Rent paid", "£1,450 of £2,380, most to Jade."),

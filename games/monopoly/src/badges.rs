@@ -37,6 +37,12 @@ pub enum Badge {
     Developer1,
     Developer2,
     Developer3,
+    Regular1,
+    Regular2,
+    Regular3,
+    Champion1,
+    Champion2,
+    Champion3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,15 +71,18 @@ pub enum Career {
     Wins,
     Rent,
     Buildings,
+    Dailies,
+    DailyWins,
 }
 
 impl Badge {
-    pub const ALL: [Badge; 26] = {
+    pub const ALL: [Badge; 32] = {
         use Badge::*;
         [
             Rookie, Contender, Elite, Unreal, Speedrun, Blitz, Landslide, WireToWire, Comeback, LoneWolf, Unassisted,
             SoloWipe, Tycoon, Hotelier, Logistician, Jackpot, Antisocial, Veteran1, Veteran2, Veteran3, Landlord1,
-            Landlord2, Landlord3, Developer1, Developer2, Developer3,
+            Landlord2, Landlord3, Developer1, Developer2, Developer3, Regular1, Regular2, Regular3, Champion1,
+            Champion2, Champion3,
         ]
     };
 
@@ -116,6 +125,12 @@ impl Badge {
             Developer1 => "Developer I",
             Developer2 => "Developer II",
             Developer3 => "Developer III",
+            Regular1 => "Regular I",
+            Regular2 => "Regular II",
+            Regular3 => "Regular III",
+            Champion1 => "Champion I",
+            Champion2 => "Champion II",
+            Champion3 => "Champion III",
         }
     }
 
@@ -143,6 +158,10 @@ impl Badge {
             Veteran1 | Veteran2 | Veteran3 => career("wins"),
             Landlord1 | Landlord2 | Landlord3 => career("rent collected"),
             Developer1 | Developer2 | Developer3 => career("houses and hotels built"),
+            Regular1 | Regular2 | Regular3 => format!("Complete {} daily challenges.", self.target().map_or(0, |t| t.1)),
+            Champion1 | Champion2 | Champion3 => {
+                format!("Finish {} daily challenges worth the most of everyone.", self.target().map_or(0, |t| t.1))
+            }
         }
     }
 
@@ -172,6 +191,8 @@ impl Badge {
             Veteran1 | Veteran2 | Veteran3 => "●",
             Landlord1 | Landlord2 | Landlord3 => "⌂",
             Developer1 | Developer2 | Developer3 => "▲",
+            Regular1 | Regular2 | Regular3 => "╬",
+            Champion1 | Champion2 | Champion3 => "Ω",
         }
     }
 
@@ -182,6 +203,8 @@ impl Badge {
             Veteran1 | Veteran2 | Veteran3 => [Veteran1, Veteran2, Veteran3],
             Landlord1 | Landlord2 | Landlord3 => [Landlord1, Landlord2, Landlord3],
             Developer1 | Developer2 | Developer3 => [Developer1, Developer2, Developer3],
+            Regular1 | Regular2 | Regular3 => [Regular1, Regular2, Regular3],
+            Champion1 | Champion2 | Champion3 => [Champion1, Champion2, Champion3],
             _ => return None,
         };
         Some((family, family.iter().position(|&b| b == self).unwrap()))
@@ -208,15 +231,13 @@ impl Badge {
     /// For career badges: which total, and how much this tier needs.
     pub fn target(self) -> Option<(Career, i64)> {
         use Badge::*;
-        let tier = |b| match b {
-            Veteran1 | Landlord1 | Developer1 => 0,
-            Veteran2 | Landlord2 | Developer2 => 1,
-            _ => 2,
-        };
+        let tier = |b: Badge| b.tiers().map_or(0, |t| t.1);
         Some(match self {
             Veteran1 | Veteran2 | Veteran3 => (Career::Wins, config::BADGE_VETERAN[tier(self)]),
             Landlord1 | Landlord2 | Landlord3 => (Career::Rent, config::BADGE_LANDLORD[tier(self)]),
             Developer1 | Developer2 | Developer3 => (Career::Buildings, config::BADGE_DEVELOPER[tier(self)]),
+            Regular1 | Regular2 | Regular3 => (Career::Dailies, config::BADGE_REGULAR[tier(self)]),
+            Champion1 | Champion2 | Champion3 => (Career::DailyWins, config::BADGE_CHAMPION[tier(self)]),
             _ => return None,
         })
     }
@@ -228,6 +249,8 @@ impl Career {
             Career::Wins => st.by_difficulty.iter().map(|d| d.wins as i64).sum(),
             Career::Rent => st.rent_collected,
             Career::Buildings => (st.houses_built + st.hotels_built) as i64,
+            Career::Dailies => st.daily_completed as i64,
+            Career::DailyWins => st.daily_won as i64,
         }
     }
 }
@@ -330,7 +353,7 @@ mod tests {
             assert_eq!(b.icon().chars().count(), 1);
         }
         let total: u64 = Badge::ALL.iter().map(|b| b.tokens()).sum();
-        assert!((300..=360).contains(&total), "{total}");
+        assert!((400..=430).contains(&total), "{total}");
     }
 
     #[test]

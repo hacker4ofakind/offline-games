@@ -110,6 +110,14 @@ pub struct Rules {
     /// it, instead of to the bank (unless they win it themselves).
     #[serde(default)]
     pub auction_to_lander: bool,
+    /// The match ends when the human's turn after this many would start;
+    /// the richest player wins (the daily challenge).
+    #[serde(default)]
+    pub round_limit: Option<u32>,
+    /// "Last in line": the human can't buy from the bank (or bid) until the
+    /// last player in the turn order has passed GO.
+    #[serde(default)]
+    pub last_in_line: bool,
 }
 
 impl Default for Rules {
@@ -120,6 +128,8 @@ impl Default for Rules {
             go_bonus: false,
             double_free: true,
             auction_to_lander: false,
+            round_limit: None,
+            last_in_line: false,
         }
     }
 }
@@ -260,6 +270,9 @@ pub enum Event {
     /// Landed on a property from a doubles throw with the house rule on:
     /// no rent (owned) or no buying (unowned).
     FreeLanding { player: u8, pos: u8, unowned: bool },
+    /// Landed on an unowned property the human may not buy yet ("last in
+    /// line"); it stays with the bank. `waiting` is who must pass GO first.
+    LockedOut { player: u8, pos: u8, waiting: u8 },
     LeftJail { player: u8, how: LeaveHow },
     JailFail { player: u8, attempt: u8 },
     Card { player: u8, deck: DeckKind, card: u8 },
@@ -364,6 +377,9 @@ pub struct Game {
     pub crisis_trades: Vec<u8>,
     /// Highest net worth each player ever reached.
     pub peak_nw: Vec<i64>,
+    /// Who has passed GO at least once.
+    #[serde(default)]
+    pub passed_go: Vec<bool>,
     /// Build/sell/mortgage actions this turn (bots are capped).
     pub manage_count: u32,
     /// Roll-off rounds: (player, die, die).
@@ -455,6 +471,7 @@ impl Game {
             trades_this_turn: 0,
             crisis_trades: Vec::new(),
             peak_nw,
+            passed_go: vec![false; n],
             manage_count: 0,
             rolloff: rounds,
             winner: None,
@@ -951,7 +968,8 @@ impl Game {
 
     fn decide(&mut self, who: u8, action: Action) -> Result<(), &'static str> {
         let phase = self.phase.clone();
-        let watch = action == Action::BankruptWatch;
+        // A round-limited match ends with you: there's nothing to watch.
+        let watch = action == Action::BankruptWatch && self.rules.round_limit.is_none();
         let w = who as usize;
         match (phase, action) {
             (Phase::PreRoll, Action::Roll) => {
@@ -1139,7 +1157,30 @@ impl Game {
                 break;
             }
         }
+        // Out of rounds: the richest player wins.
+        if let Some(limit) = self.rules.round_limit
+            && self.is_human(self.current())
+            && self.human_turns >= limit
+        {
+            self.winner = self.alive().max_by_key(|&p| (self.net_worth(p), std::cmp::Reverse(p)));
+            self.phase = Phase::GameOver;
+            self.pending_trade = None;
+            self.queue.clear();
+            self.emit(Event::GameOver { winner: self.winner });
+            return;
+        }
         self.start_turn();
+    }
+
+    /// Under "last in line": who `p` is waiting on to pass GO before it may
+    /// buy. Only the human waits, and a bankrupt player can't hold it up.
+    pub fn waiting_for(&self, p: u8) -> Option<u8> {
+        if !self.rules.last_in_line || !self.is_human(p) {
+            return None;
+        }
+        let last = *self.order.last()?;
+        let passed = self.passed_go.get(last as usize).copied().unwrap_or(false);
+        (!passed && !self.players[last as usize].bankrupt).then_some(last)
     }
 
     fn roll_dice(&mut self, p: u8, why: DiceWhy) -> (u8, u8) {
@@ -1226,6 +1267,10 @@ impl Game {
                 config::GO_SALARY
             };
             self.players[w].cash += amount;
+            if self.passed_go.len() < self.players.len() {
+                self.passed_go.resize(self.players.len(), false);
+            }
+            self.passed_go[w] = true;
             self.emit(Event::Salary { player: p, amount });
         }
         self.land(p, to, mode);
@@ -1268,7 +1313,13 @@ impl Game {
                         self.emit(Event::FreeLanding { player: p, pos, unowned: true });
                         self.resume();
                     }
-                    None => self.phase = Phase::Buy { pos },
+                    None => match self.waiting_for(p) {
+                        Some(waiting) => {
+                            self.emit(Event::LockedOut { player: p, pos, waiting });
+                            self.resume();
+                        }
+                        None => self.phase = Phase::Buy { pos },
+                    },
                     Some(o) if o == p || prop.mortgaged => self.resume(),
                     Some(_) if self.free_landing => {
                         self.emit(Event::FreeLanding { player: p, pos, unowned: false });
@@ -1486,7 +1537,7 @@ impl Game {
         let n = self.order.len();
         let bidders: Vec<u8> = (1..=n)
             .map(|k| self.order[(self.turn_idx + k) % n])
-            .filter(|&q| !self.players[q as usize].bankrupt)
+            .filter(|&q| !self.players[q as usize].bankrupt && self.waiting_for(q).is_none())
             .collect();
         self.emit(Event::AuctionStart { pos });
         self.reset_crisis_trades();

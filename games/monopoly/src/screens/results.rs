@@ -63,6 +63,9 @@ impl ResultsScreen {
     }
 
     fn end_ms(&self) -> u64 {
+        if self.r.daily.is_some() {
+            return RECAP_AT + 600;
+        }
         if self.r.win_xp > 0 { XP_AT + XP_MS + 400 } else { RECAP_AT + 600 }
     }
 
@@ -72,6 +75,39 @@ impl ResultsScreen {
             return 0;
         }
         (self.r.win_xp as f32 * ease_in_out((el - XP_AT) as f32 / XP_MS as f32)).round() as u64
+    }
+
+    fn render_daily_tokens(&self, buf: &mut Buffer, panel: Rect, d: &crate::profile::DailySummary, s: &Services) {
+        let b = self.r.currency;
+        let r = &d.result;
+        ui::panel(buf, panel, theme::PANEL, Some(("DAILY CHALLENGE", theme::GOLD)), None);
+        let (px, py) = (panel.x as i32 + 3, panel.y as i32 + 2);
+        let right = panel.right() as i32 - 4;
+        let diff = r.peak - r.bots_peak;
+        let lines: Vec<(String, String, Color)> = vec![
+            (format!("Your peak net worth {}", b.money(r.peak)), String::new(), theme::TEXT),
+            (format!("Bots' average peak {}", b.money(r.bots_peak)), String::new(), theme::DIM),
+            (
+                format!("{} {} {}", if diff >= 0 { "Ahead by" } else { "Behind by" }, b.money(diff.abs()), "(1 token per 500)"),
+                format!("{} tokens", r.tokens),
+                theme::TEXT,
+            ),
+            ("Streak bonus, if you complete today".into(), format!("+{}", d.streak_bonus), theme::TEXT),
+            ("Paid when you press Complete".into(), format!("{} tokens", r.tokens + d.streak_bonus), theme::GOLD),
+        ];
+        for (i, (l, v, color)) in lines.iter().enumerate() {
+            put(buf, px, py + i as i32, l, fg(*color));
+            put_right(buf, right, py + i as i32, v, bold(*color));
+        }
+        let note = if !d.counts {
+            "This attempt doesn't count: that day's daily was already settled."
+        } else if d.attempt < config::DAILY.attempts {
+            "Enter: back to the daily, where you can complete it or try again."
+        } else {
+            "That was your last attempt. Enter: back to the daily to complete it."
+        };
+        put(buf, px, py + 6, note, fg(theme::DIM));
+        let _ = s;
     }
 
     /// The match's badges as emblems, beside the standings and XP.
@@ -111,7 +147,12 @@ impl ResultsScreen {
         let el = elapsed_ms(self.opened, s.now);
         if el >= VERDICT_AT && !self.verdict_played {
             self.verdict_played = true;
-            s.play(if self.r.won { Sfx::Win } else { Sfx::Lose });
+            let bankrupt = self.r.standings.iter().any(|(seat, _, _, out)| *seat == 0 && *out);
+            s.play(match (&self.r.daily, self.r.won) {
+                (_, true) => Sfx::Win,
+                (Some(_), false) if !bankrupt => Sfx::Coins,
+                _ => Sfx::Lose,
+            });
         }
         let (level, _) = simulate(self.r.start_level, self.r.start_xp, self.gained_so_far(s.now));
         let crossed = (level - self.r.start_level) as usize;
@@ -131,6 +172,9 @@ impl ResultsScreen {
                 return Nav::Stay;
             }
             s.play(Sfx::Click);
+            if self.r.daily.is_some() {
+                return Nav::To(crate::app::Screen::Daily(crate::screens::daily::DailyScreen::new(s)));
+            }
             return Nav::menu(s);
         }
         Nav::Stay
@@ -148,7 +192,13 @@ impl ResultsScreen {
 
         // Verdict.
         if el >= VERDICT_AT {
-            let text = if r.won { "YOU WIN!" } else { "BANKRUPT" };
+            let place = r.daily.as_ref().map(|d| ["1ST PLACE", "2ND PLACE", "3RD PLACE", "4TH PLACE"][d.result.place as usize - 1]);
+            let bankrupt = r.standings.iter().any(|(seat, _, _, out)| *seat == 0 && *out);
+            let text = match place {
+                Some(p) if !bankrupt => p,
+                _ if r.won => "YOU WIN!",
+                _ => "BANKRUPT",
+            };
             let pop = ease_out_back(progress(self.opened + Duration::from_millis(VERDICT_AT), now, 400));
             let w = bigtext::width(text);
             let x = x0 + (c.width as i32 - w) / 2;
@@ -160,7 +210,16 @@ impl ResultsScreen {
                     mix(theme::RED, theme::FAINT, 0.2 * pulse(t + col as f32 * 0.05, 3.0))
                 }
             });
-            let sub = if r.won {
+            let sub = if let Some(d) = &r.daily {
+                format!(
+                    "Daily challenge ({}), attempt {} of {}: worth {} after {} rounds.",
+                    d.twist,
+                    d.attempt,
+                    config::DAILY.attempts,
+                    b.money(d.result.net_worth),
+                    r.rounds
+                )
+            } else if r.won {
                 format!(
                     "Last one standing after {} rounds on {}, worth {}.",
                     r.rounds,
@@ -199,9 +258,11 @@ impl ResultsScreen {
             }
         }
 
-        // XP breakdown.
+        // XP breakdown (for a daily: the tokens it would pay).
         let panel = Rect::new((x0 + (c.width as i32 - 70) / 2) as u16, (top + 16) as u16, 70, 11);
-        if el >= LINES_AT {
+        if el >= LINES_AT && let Some(d) = &r.daily {
+            self.render_daily_tokens(buf, panel, d, s);
+        } else if el >= LINES_AT {
             ui::panel(buf, panel, theme::PANEL, Some(("XP", theme::ACCENT)), None);
             let (px, py) = (panel.x as i32 + 3, panel.y as i32 + 1);
             let right = panel.right() as i32 - 4;
@@ -249,7 +310,7 @@ impl ResultsScreen {
         }
 
         // Level bar filling up (possibly across several levels).
-        if el >= LINES_AT {
+        if el >= LINES_AT && r.daily.is_none() {
             let (level, xp) = simulate(r.start_level, r.start_xp, self.gained_so_far(now));
             let need = config::xp_to_next(level);
             let y = top + 29;
@@ -312,6 +373,7 @@ impl ResultsScreen {
         }
 
         let done = el >= self.end_ms();
-        hints(buf, c, c.bottom() as i32 - 2, &[("Enter", if done { "back to menu" } else { "skip" })]);
+        let back = if r.daily.is_some() { "back to the daily" } else { "back to menu" };
+        hints(buf, c, c.bottom() as i32 - 2, &[("Enter", if done { back } else { "skip" })]);
     }
 }

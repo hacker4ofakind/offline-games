@@ -147,6 +147,7 @@ mod tests {
                     go_bonus: seed == 1,
                     double_free: seed != 2,
                     auction_to_lander: seed == 2,
+                    ..Rules::default()
                 };
                 simulate(seats, rules, seed + 10 * i as u64, 600, 16);
             }

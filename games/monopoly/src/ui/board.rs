@@ -412,7 +412,7 @@ fn draw_chest(buf: &mut Buffer, x: i32, w: i32, y: i32) {
     center_text(buf, x, w, y + 3, "┣▪▪┫", fg(theme::CALM));
 }
 
-fn draw_corner(buf: &mut Buffer, c: Cell, d: &BoardDraw, pos: u8, _bg: Color) {
+fn draw_corner(buf: &mut Buffer, c: Cell, d: &BoardDraw, pos: u8, bg: Color) {
     let pad = ((c.h - 7) / 2).max(0);
     let y = c.y + pad;
     let money = |n: i64| d.board.money(n);
@@ -453,9 +453,63 @@ fn draw_corner(buf: &mut Buffer, c: Cell, d: &BoardDraw, pos: u8, _bg: Color) {
             }
         }
         _ => {
-            center_text(buf, c.x, c.w, y, "GO TO", bold(theme::TEXT));
-            center_text(buf, c.x, c.w, y + 1, "JAIL", bold(theme::TEXT));
-            center_text(buf, c.x, c.w, y + 3, "↙ ↙ ↙", bold(theme::RED));
+            // Diagonal like the officer's arm: "GO TO" top-left, "JAIL" bottom-right.
+            let x = c.x + (c.w - OFFICER_W) / 2;
+            draw_pixels(buf, x, y, &OFFICER, officer_color, bg);
+            put(buf, x, y, "GO TO", bold(theme::TEXT));
+            put(buf, x + OFFICER_W - 4, y + 5, "JAIL", bold(theme::TEXT));
+        }
+    }
+}
+
+const OFFICER_W: i32 = 13;
+
+/// A police officer in profile, pointing down-left at Jail.
+/// Each text row is two pixel rows (half blocks). The top-left and
+/// bottom-right stay clear for "GO TO" and "JAIL".
+const OFFICER: [&str; 12] = [
+    ".......BBBB..",
+    "......BBBBBB.",
+    "......BGBBBBB",
+    "....KKKKKKKK.",
+    "......SSSSS..",
+    "......SESSS..",
+    ".....SSSSSS..",
+    "......SSSSS..",
+    "....BBBBBBBBB",
+    "..SSWB.BBBBBB",
+    ".SSS.........",
+    "S............",
+];
+
+fn officer_color(p: u8) -> Option<Color> {
+    Some(match p {
+        b'B' => Color::Rgb(56, 98, 200),
+        b'K' => Color::Rgb(28, 42, 104),
+        b'G' => theme::GOLD,
+        b'S' => Color::Rgb(240, 196, 150),
+        b'E' => Color::Rgb(30, 30, 40),
+        b'W' => Color::Rgb(235, 235, 240),
+        _ => return None,
+    })
+}
+
+/// Draws pixel art two pixel rows per text row with half blocks.
+fn draw_pixels(buf: &mut Buffer, x: i32, y: i32, rows: &[&str], color: fn(u8) -> Option<Color>, bg: Color) {
+    for (r, pair) in rows.chunks(2).enumerate() {
+        let top = pair[0].as_bytes();
+        let bottom = pair.get(1).map_or(&[][..], |s| s.as_bytes());
+        for i in 0..top.len().max(bottom.len()) {
+            let t = top.get(i).copied().and_then(color);
+            let b = bottom.get(i).copied().and_then(color);
+            let (glyph, style) = match (t, b) {
+                (None, None) => continue,
+                (Some(t), None) => ("▀", fg(t).bg(bg)),
+                (None, Some(b)) => ("▄", fg(b).bg(bg)),
+                (Some(t), Some(b)) if t == b => ("█", fg(t).bg(bg)),
+                (Some(t), Some(b)) => ("▀", fg(t).bg(b)),
+            };
+            put(buf, x + i as i32, y + r as i32, glyph, style);
         }
     }
 }

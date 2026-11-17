@@ -5,7 +5,7 @@ use crate::app::Services;
 use crate::game::board::{self, Group};
 use crate::game::{Action, Game, HUMAN, Phase};
 use crate::match_state::Match;
-use crate::ui::board::{piece, seat_name};
+use crate::ui::board::{draw_hotel_anim, piece, seat_name};
 use crate::ui::{self, bold, clip, fg, group_color, put, put_right, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
@@ -72,7 +72,7 @@ impl PropertyView {
         Outcome::None
     }
 
-    pub fn render(&self, buf: &mut Buffer, p: Rect, m: &Match, s: &Services) {
+    pub fn render(&self, buf: &mut Buffer, p: Rect, m: &Match, s: &Services, built: &[f32; 40], razed: &[f32; 40]) {
         let g = &m.game;
         let b = s.save.settings.board;
         let r = Rect::new(p.x, p.y + 1, p.width, p.height - 1);
@@ -101,7 +101,10 @@ impl PropertyView {
                     5 => "■".into(),
                     n => "▪".repeat(n as usize),
                 };
-                put(buf, x + 28, y, &bld, bold(if prop.houses == 5 { theme::HOTEL } else { theme::HOUSE }));
+                // Buildings are left-aligned here, so the hotel lands in the slot's first column.
+                if !draw_hotel_anim(buf, x + 28, 0, y, prop.houses, built[pos as usize], razed[pos as usize]) {
+                    put(buf, x + 28, y, &bld, bold(if prop.houses == 5 { theme::HOTEL } else { theme::HOUSE }));
+                }
                 match prop.owner {
                     Some(o) => {
                         let (glyph, color) = piece(o, skin);

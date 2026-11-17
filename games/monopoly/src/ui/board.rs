@@ -166,6 +166,8 @@ pub struct BoardDraw<'a> {
     pub sweep: Option<(Group, f32, Color)>,
     /// Per position: house pop-in progress (1 = settled).
     pub built: [f32; 40],
+    /// Same for a hotel being sold back down to houses.
+    pub razed: [f32; 40],
     /// Per seat: 0 = visible, 1 = faded out (bankrupt).
     pub fade: Vec<f32>,
     pub t: f32,
@@ -286,6 +288,7 @@ fn draw_cell(buf: &mut Buffer, l: &BoardLayout, d: &BoardDraw, pos: u8) {
     };
     let houses = houses_text(prop.houses);
     let pop = d.built[pos as usize];
+    let razed = d.razed[pos as usize];
 
     match s {
         Side::Bottom | Side::Top => {
@@ -316,7 +319,14 @@ fn draw_cell(buf: &mut Buffer, l: &BoardLayout, d: &BoardDraw, pos: u8) {
             match sp.kind {
                 Kind::Railroad => center_text(buf, c.x, c.w, y0 + 3, "═╪═╪═", fg(theme::DIM)),
                 Kind::Utility => center_text(buf, c.x, c.w, y0 + 3, "≈≈≈", fg(theme::CALM)),
-                _ => draw_houses(buf, c.x + (c.w - houses.0) / 2, y0 + 3, prop.houses, pop),
+                _ => {
+                    // The 4-house slot, and the hotel's column inside it.
+                    let x4 = c.x + (c.w - 4) / 2;
+                    let k = (c.w - 1) / 2 - (c.w - 4) / 2;
+                    if !draw_hotel_anim(buf, x4, k, y0 + 3, prop.houses, pop, razed) {
+                        draw_houses(buf, c.x + (c.w - houses.0) / 2, y0 + 3, prop.houses, pop);
+                    }
+                }
             }
             if let Some((text, style)) = &owner_line {
                 center_text(buf, c.x, c.w, y0 + 4, text, *style);
@@ -346,7 +356,10 @@ fn draw_cell(buf: &mut Buffer, l: &BoardLayout, d: &BoardDraw, pos: u8) {
             if let Some((text, style)) = &owner_line {
                 put(buf, tx, y0 + 1, &clip(text, (tw - 1 - houses.0).max(1) as usize), *style);
             }
-            draw_houses(buf, tx + tw - houses.0, y0 + 1, prop.houses, pop);
+            // Buildings are right-aligned here, so the hotel lands in the slot's last column.
+            if !draw_hotel_anim(buf, tx + tw - 4, 3, y0 + 1, prop.houses, pop, razed) {
+                draw_houses(buf, tx + tw - houses.0, y0 + 1, prop.houses, pop);
+            }
         }
         Side::Corner => {}
     }
@@ -359,6 +372,51 @@ fn houses_text(h: u8) -> (i32, String) {
         5 => (1, "■".into()),
         n => (n as i32, "▪".repeat(n as usize)),
     }
+}
+
+/// The hotel build/sell animation over a 4-wide slot starting at `x`, where
+/// the hotel itself sits `k` columns in (0..=3). Building (`built` < 1 on a
+/// hotel) turns 4 houses into the hotel; selling one (`razed` < 1) plays it
+/// backwards. When the hotel sits at an edge of the slot, the houses go one
+/// at a time towards that edge and the last one becomes the hotel; when it
+/// sits inside (centred cells), the houses squeeze to the middle two first.
+/// Returns false when no frame applies, so the caller draws the buildings as usual.
+pub fn draw_hotel_anim(buf: &mut Buffer, x: i32, k: i32, y: i32, h: u8, built: f32, razed: f32) -> bool {
+    // Each frame: the slot's 4 columns, with 'h' for a house and 'H' for the hotel.
+    let frames: &[&str] = match k {
+        0 => &["hhhh", "hhh ", "hh  ", "h   ", "H   "],
+        3 => &["hhhh", " hhh", "  hh", "   h", "   H"],
+        1 => &["hhhh", " hh ", " H  "],
+        _ => &["hhhh", " hh ", "  H "],
+    };
+    let n = frames.len();
+    let (frame, tint) = if razed < 1.0 {
+        // Backwards from the hotel; the actual houses take over for the last frame.
+        let i = (razed * (n - 1) as f32) as usize;
+        if i >= n - 1 {
+            return false;
+        }
+        (frames[n - 1 - i], 1.0)
+    } else if h == 5 && built < 1.0 {
+        // One extra beat at the end for the usual hotel pop.
+        let f = built * (n + 1) as f32;
+        let i = f as usize;
+        if i >= n {
+            return false;
+        }
+        (frames[i], f - (n - 1) as f32)
+    } else {
+        return false;
+    };
+    for (i, ch) in frame.chars().enumerate() {
+        let (glyph, style) = match ch {
+            'h' => ("▪", bold(theme::HOUSE)),
+            'H' => ("■", bold(mix(Color::Rgb(255, 255, 255), theme::HOTEL, tint))),
+            _ => (" ", Style::default()),
+        };
+        put(buf, x + i as i32, y, glyph, style);
+    }
+    true
 }
 
 fn draw_houses(buf: &mut Buffer, x: i32, y: i32, h: u8, pop: f32) {

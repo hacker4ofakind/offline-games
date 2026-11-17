@@ -182,6 +182,8 @@ pub const CARD_READ_MS: u64 = 2600;
 pub const BEAT_MS: u64 = 260;
 pub const SET_SWEEP_MS: u64 = 1400;
 pub const BUILD_POP_MS: u64 = 600;
+/// Houses turning into a hotel (or back, when it's sold), frame by frame.
+pub const HOTEL_ANIM_MS: u64 = 1000;
 pub const BANKRUPT_FADE_MS: u64 = 1200;
 pub const GO_FLASH_MS: u64 = 700;
 /// A piece flying across the board to jail.

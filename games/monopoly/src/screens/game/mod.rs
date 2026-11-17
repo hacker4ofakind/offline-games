@@ -96,7 +96,10 @@ pub struct GameScreen {
     popups: Vec<Popup>,
     dice: Option<DiceShow>,
     card: Option<CardShow>,
-    built_at: [Option<Instant>; 40],
+    /// When each square last got a building, and how long its animation runs.
+    built_at: [Option<(Instant, u64)>; 40],
+    /// When a hotel on each square was sold back down to houses.
+    razed_at: [Option<Instant>; 40],
     sweep: Option<(Group, u8, Instant)>,
     bankrupt_at: Vec<Option<Instant>>,
     go_flash_at: Option<Instant>,
@@ -163,6 +166,7 @@ impl GameScreen {
             dice,
             card: None,
             built_at: [None; 40],
+            razed_at: [None; 40],
             sweep: None,
             bankrupt_at,
             go_flash_at: None,
@@ -667,13 +671,19 @@ impl GameScreen {
                 }
             }
             Event::Skipped { .. } => s.play(Sfx::Coins),
-            Event::Built { pos, player, .. } => {
-                self.built_at[*pos as usize] = Some(now);
+            Event::Built { pos, player, level } => {
+                let ms = if *level == 5 { config::HOTEL_ANIM_MS } else { config::BUILD_POP_MS };
+                self.built_at[*pos as usize] = Some((now, ms));
+                self.razed_at[*pos as usize] = None;
                 if dur > 0 || *player == HUMAN {
                     s.play(Sfx::Build);
                 }
             }
-            Event::Sold { player, refund, .. } => {
+            Event::Sold { player, pos, refund, .. } => {
+                if self.view.props[*pos as usize].houses == 5 {
+                    self.razed_at[*pos as usize] = Some(now);
+                    self.built_at[*pos as usize] = None;
+                }
                 self.popups.push(Popup { seat: *player, amount: *refund, at: now });
             }
             Event::Mortgaged { player, amount, .. } => {

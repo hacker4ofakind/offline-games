@@ -44,7 +44,7 @@ impl GameScreen {
 
         let panel = Rect::new(c.right() - pw, c.y + 1, pw, c.height - 1);
         match &self.mode {
-            Mode::Properties(pv) => pv.render(buf, panel, m, s),
+            Mode::Properties(pv) => pv.render(buf, panel, m, s, &draw.built, &draw.razed),
             _ => self.render_panel(buf, panel, m, s),
         }
         let below = Rect::new(c.x, c.y + 1, c.width, c.height - 1);
@@ -86,8 +86,14 @@ impl GameScreen {
         }
         let mut built = [1.0f32; 40];
         for (i, at) in self.built_at.iter().enumerate() {
+            if let Some((at, ms)) = at {
+                built[i] = progress(*at, now, *ms);
+            }
+        }
+        let mut razed = [1.0f32; 40];
+        for (i, at) in self.razed_at.iter().enumerate() {
             if let Some(at) = at {
-                built[i] = progress(*at, now, config::BUILD_POP_MS);
+                razed[i] = progress(*at, now, config::HOTEL_ANIM_MS);
             }
         }
         let fade = self
@@ -110,6 +116,7 @@ impl GameScreen {
                 .map_or(0.0, |at| 1.0 - progress(at, now, config::GO_FLASH_MS)),
             sweep,
             built,
+            razed,
             fade,
             t: s.t(),
             show_pot: m.game.rules.free_parking,

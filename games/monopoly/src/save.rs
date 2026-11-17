@@ -46,6 +46,9 @@ pub struct Settings {
     pub volume: f32,
     pub board: BoardKind,
     pub bot_speed: BotSpeed,
+    /// Foul play (dodging the bots with tokens and the like) makes them
+    /// turn on you.
+    pub grudges: bool,
 }
 
 impl Default for Settings {
@@ -55,6 +58,7 @@ impl Default for Settings {
             volume: 0.8,
             board: BoardKind::Us,
             bot_speed: BotSpeed::Normal,
+            grudges: true,
         }
     }
 }

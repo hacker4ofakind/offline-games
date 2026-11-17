@@ -18,6 +18,7 @@ use crate::bot::advice;
 use crate::config::{self, AdviceKind};
 use crate::game::board::Group;
 use crate::game::cards::DeckKind;
+use crate::game::grudge::Foul;
 use crate::game::{Action, CollectWhy, Event, HUMAN, Payee, Phase, View};
 use crate::match_state::Match;
 use crate::screens::results::ResultsScreen;
@@ -128,6 +129,9 @@ pub struct GameScreen {
     advice_armed: Option<(AdviceKind, Instant)>,
     /// The advisor thinking on its own thread.
     advisor: Option<Receiver<advice::Advice>>,
+    /// Background Monte Carlo checks of offers you turned down: whether each
+    /// was good for you, and whose it was.
+    verdicts: Vec<(u8, Receiver<bool>)>,
     /// What the advisor said about the decision in front of you.
     advisor_note: Option<String>,
     /// The odds were paid for, but you've hidden them for now.
@@ -191,6 +195,7 @@ impl GameScreen {
             last_frame: now,
             advice_armed: None,
             advisor: None,
+            verdicts: Vec::new(),
             advisor_note: None,
             odds_hidden: false,
         }
@@ -301,6 +306,7 @@ impl GameScreen {
         } else {
             m.game.tokens.tokens = tokens;
         }
+        m.game.grudges.enabled = s.save.settings.grudges;
 
         // The 5-minute token wait blocks everything.
         if let Some(start) = m.wait_started_at {
@@ -786,6 +792,14 @@ impl GameScreen {
         };
         let before = m.game.tokens.tokens;
         let what = action.clone();
+        // Turning down a bot's offer: was it good for you? Checked like the
+        // Hard bot would, in the background, on the board as it was.
+        let declined = match (&action, &m.game.pending_trade) {
+            (Action::Reject, Some(o)) if o.trade.to == HUMAN && m.game.grudges.enabled => {
+                Some((o.trade.from, o.trade.clone(), m.game.clone()))
+            }
+            _ => None,
+        };
         match m.game.apply(HUMAN, action) {
             Ok(()) => {
                 if m.game.tokens.tokens < before {
@@ -797,6 +811,19 @@ impl GameScreen {
                         Action::SkipPayment => p.stats.payments_skipped += 1,
                         _ => {}
                     }
+                }
+                if let Some((bot, t, mut game)) = declined {
+                    game.record = false;
+                    game.events.clear();
+                    game.pending_trade = None;
+                    let (tx, rx) = channel();
+                    let seed = rand::random::<u64>();
+                    std::thread::spawn(move || {
+                        use crate::bot::rollout::{self, Variant};
+                        let vals = rollout::evaluate(&game, HUMAN, &[Variant::Base, Variant::Trade(t)], config::HARD_ROLLOUTS, seed);
+                        let _ = tx.send(vals[1] - vals[0] > config::GRUDGE_GOOD_TRADE_EDGE);
+                    });
+                    self.verdicts.push((bot, rx));
                 }
                 if forced {
                     s.save.profile.forced_trade_items = s.save.profile.forced_trade_items.saturating_sub(1);
@@ -1077,6 +1104,15 @@ impl GameScreen {
         m.game.tokens.tokens = tokens;
         m.advice.used += 1;
         m.advice.xp += kind.xp(m.difficulty);
+        // The advisor only counts once it answers (it's refunded otherwise).
+        let foul = match kind {
+            AdviceKind::Odds => Some(Foul::Odds),
+            AdviceKind::Hint => Some(Foul::Hint),
+            AdviceKind::Advisor => None,
+        };
+        if let Some(f) = foul {
+            m.game.add_grudge(None, f);
+        }
         s.play(Sfx::Coins);
         s.persist();
         true
@@ -1161,13 +1197,37 @@ impl GameScreen {
 
     /// Picks up the advisor's answer and the bot's answer to a trade hint.
     fn poll_advice(&mut self, s: &mut Services) {
+        let mut good = Vec::new();
+        self.verdicts.retain(|(bot, rx)| match rx.try_recv() {
+            Ok(verdict) => {
+                if verdict {
+                    good.push(*bot);
+                }
+                false
+            }
+            Err(TryRecvError::Empty) => true,
+            Err(TryRecvError::Disconnected) => false,
+        });
+        if !good.is_empty()
+            && let Some(m) = s.save.current_match.as_mut()
+        {
+            for bot in good {
+                m.game.add_grudge(Some(bot), Foul::DeclinedGoodDeal);
+            }
+            self.collect_events(s);
+        }
         if let Some(rx) = &self.advisor {
             match rx.try_recv() {
                 Ok(answer) => {
                     self.advisor = None;
                     let b = s.save.settings.board;
                     self.advisor_note = Some(match answer {
-                        advice::Advice::Do(action, limit) => log::advice_text(&action, limit, b),
+                        advice::Advice::Do(action, limit) => {
+                            if let Some(m) = s.save.current_match.as_mut() {
+                                m.game.add_grudge(None, Foul::Advisor);
+                            }
+                            log::advice_text(&action, limit, b)
+                        }
                         advice::Advice::NoGoodTrade(why) => {
                             Self::refund_advice(s, AdviceKind::Advisor);
                             log::no_trade_text(&why)

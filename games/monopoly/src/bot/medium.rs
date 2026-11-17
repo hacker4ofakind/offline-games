@@ -13,7 +13,8 @@ use crate::game::{Action, BotKind, Game, Phase};
 pub fn reserve(g: &Game, me: u8) -> i64 {
     let base = (config::MEDIUM_BASE_RESERVE + common::max_opponent_rent(g, me) * 3 / 10)
         .clamp(config::MEDIUM_BASE_RESERVE, config::MEDIUM_MAX_RESERVE);
-    (base as f64 * common::persona(g, me).reserve) as i64
+    let spite = if common::spite_build(g, me) { config::GRUDGE_SPITE_RESERVE } else { 1.0 };
+    (base as f64 * common::persona(g, me).reserve * spite) as i64
 }
 
 pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
@@ -29,7 +30,9 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             }
             if g.trades_this_turn == 0
                 && g.doubles == 0
-                && let Some(t) = swap_offer(brain, g, me).or_else(|| foothold_offer(brain, g, me))
+                && let Some(t) = common::kingmaker_offer(g, me, cash - reserve)
+                    .or_else(|| swap_offer(brain, g, me))
+                    .or_else(|| foothold_offer(brain, g, me))
             {
                 return Action::Propose(t, false);
             }
@@ -45,6 +48,9 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             Action::Roll
         }
         Phase::Buy { pos } => {
+            if common::spite_buy(g, me, *pos) {
+                return Action::Buy;
+            }
             let price = board::price(*pos);
             let grp = group_of(*pos);
             let n = grp.members().len();
@@ -57,6 +63,7 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
         }
         Phase::Auction(a) => {
             let worth = (value(g, me, a.pos) * 0.85 * common::persona(g, me).auction) as i64;
+            let worth = common::spite_limit(g, me, worth);
             if let Some(act) = common::bid_or_raise(g, me, worth, 50) {
                 return act;
             }
@@ -104,6 +111,10 @@ fn manage(g: &Game, me: u8, reserve: i64) -> Option<Action> {
         ha.cmp(&hb)
             .then(tier(group_of(b)).total_cmp(&tier(group_of(a))))
     });
+    // Out for revenge: right where you're about to land first.
+    if common::spite_build(g, me) {
+        options.sort_by(|&a, &b| common::your_landing_chance(g, b).total_cmp(&common::your_landing_chance(g, a)));
+    }
     let can_build_more = !options.is_empty();
     for &p in &options {
         let cost = board::house_cost(p);
@@ -178,7 +189,8 @@ fn swap_offer(brain: &mut Brain, g: &Game, me: u8) -> Option<Trade> {
                 (mine >= common::SWEETENER
                     && t.give_cash <= spare
                     && t.validate(g).is_ok()
-                    && !g.recently_rejected(&t, 40))
+                    && !g.recently_rejected(&t, 40)
+                    && common::may_offer(g, me, &t))
                 .then_some((mine, t))
             })
             .max_by(|a, b| a.0.total_cmp(&b.0));

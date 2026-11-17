@@ -3,7 +3,8 @@
 use crate::config;
 use crate::game::board::{self, Group, Kind};
 use crate::game::trade::{Trade, TradeOffer};
-use crate::game::{Action, BotKind, Game, LandMode, Payment, Phase};
+use crate::game::grudge::Mood;
+use crate::game::{Action, BotKind, Game, HUMAN, LandMode, Payment, Phase, Style};
 
 /// How `me`'s personality bends its play.
 pub fn persona(g: &Game, me: u8) -> config::Personality {
@@ -143,7 +144,7 @@ pub fn round10_up(x: f64) -> i64 {
 pub fn make_fair(g: &Game, t: &mut Trade) {
     let partner = t.to;
     let gain = trade_gain(g, t, partner);
-    let extra = round10_up(SWEETENER - gain);
+    let extra = round10_up(SWEETENER - gain - trader_premium(g, t.from, t));
     shift_cash(t, partner, extra);
 }
 
@@ -156,15 +157,31 @@ pub fn haggle(g: &Game, me: u8, offer: &TradeOffer, gain: f64, margin: f64) -> A
     let t = &offer.trade;
     let style = persona(g, me);
     let face = (t.face_given() + t.face_received()) as f64;
-    let tolerance = if offer.depth >= 1 {
+    let mut tolerance = if offer.depth >= 1 {
         (0.08 * face).max(15.0) * style.haggle_slack
     } else {
         style.first_offer_slack * face
     };
+    let (mut gain, mut margin) = (gain, margin);
+    let partner = partner_of(t, me);
+    let sore = partner == HUMAN && mood(g, me) >= Mood::Wary;
+    let kind = g.players[me as usize].style;
+    // A Wary Trader charges you extra and lets nothing go.
+    if sore && kind == Style::Trader {
+        gain -= trader_premium(g, me, t);
+        margin *= config::GRUDGE_TRADER_MARGIN;
+        tolerance = 0.0;
+    }
+    // When you're hated, the bots go easy on each other.
+    if !g.is_human(partner) && g.grudges.hated() {
+        tolerance += config::GRUDGE_GANG_UP_SLACK * face;
+    }
+    // A Wary Hoarder gives you a flat yes or no.
+    let no_counters = sore && kind == Style::Hoarder;
     if gain >= -tolerance {
         return Action::Accept;
     }
-    if offer.depth + 1 > crate::config::MAX_TRADE_DEPTH {
+    if no_counters || offer.depth + 1 > crate::config::MAX_TRADE_DEPTH {
         return Action::Reject;
     }
     let shrink = 0.5f64.powi((offer.depth / 2) as i32);
@@ -260,7 +277,7 @@ pub fn cash_offers(g: &Game, me: u8, target: i64, raisable: bool, discount: f64,
                 continue;
             }
             let mine = trade_gain(g, &t, me) + (weight - 1.0) * t.get_cash as f64;
-            if mine < 0.0 || t.validate(g).is_err() || g.recently_rejected(&t, 10) {
+            if mine < 0.0 || t.validate(g).is_err() || g.recently_rejected(&t, 10) || !may_offer(g, me, &t) {
                 continue;
             }
             v.push((reach + t.get_cash >= target, mine, t));
@@ -443,7 +460,11 @@ pub fn foothold_offers(g: &Game, me: u8, spare: i64) -> Vec<(f64, Trade)> {
             t.get = vec![p];
             make_fair(g, &mut t);
             let mine = trade_gain(g, &t, me);
-            (t.give_cash <= spare && mine >= 0.0 && t.validate(g).is_ok() && !g.recently_rejected(&t, 30))
+            (t.give_cash <= spare
+                && mine >= 0.0
+                && t.validate(g).is_ok()
+                && !g.recently_rejected(&t, 30)
+                && may_offer(g, me, &t))
                 .then_some((mine, t))
         })
         .collect()
@@ -453,4 +474,123 @@ pub fn foothold_offers(g: &Game, me: u8, spare: i64) -> Vec<(f64, Trade)> {
 pub fn tradeable(g: &Game, pos: u8) -> bool {
     let grp = group_of(pos);
     !(grp.is_street() && g.group_has_buildings(grp))
+}
+
+// ---- Grudges: how each personality treats you once it holds one ------------------
+
+/// How `me` feels about you.
+pub fn mood(g: &Game, me: u8) -> Mood {
+    g.grudges.mood(me)
+}
+
+fn partner_of(t: &Trade, me: u8) -> u8 {
+    if me == t.from { t.to } else { t.from }
+}
+
+/// Whether `me` hands over a street (a piece of a colour set).
+fn gives_street(t: &Trade, me: u8) -> bool {
+    let props = if me == t.from { &t.give } else { &t.get };
+    props.iter().any(|&p| group_of(p).is_street())
+}
+
+/// Whether `me` won't do this deal with you at all, whatever the price.
+pub fn refuses(g: &Game, me: u8, t: &Trade) -> bool {
+    if partner_of(t, me) != HUMAN || g.is_human(me) {
+        return false;
+    }
+    let m = mood(g, me);
+    match g.players[me as usize].style {
+        // Hot-headed: no streets for you once Wary, nothing at all as a Nemesis.
+        Style::Builder => m >= Mood::Nemesis || (m >= Mood::Wary && gives_street(t, me)),
+        Style::Trader => m >= Mood::Nemesis,
+        // Cold: stops dealing with you once Hostile, even when it's good for it.
+        Style::Hoarder => m >= Mood::Hostile,
+        Style::Balanced => false,
+    }
+}
+
+/// Whether `me` would put this offer to its partner.
+pub fn may_offer(g: &Game, me: u8, t: &Trade) -> bool {
+    if refuses(g, me, t) {
+        return false;
+    }
+    // A Hostile Trader has found other partners.
+    !(t.to == HUMAN && g.players[me as usize].style == Style::Trader && mood(g, me) >= Mood::Hostile)
+}
+
+/// The Wary Trader's premium on what it hands you, in cash.
+fn trader_premium(g: &Game, me: u8, t: &Trade) -> f64 {
+    let wary = partner_of(t, me) == HUMAN
+        && !g.is_human(me)
+        && g.players[me as usize].style == Style::Trader
+        && mood(g, me) >= Mood::Wary;
+    if wary { config::GRUDGE_TRADER_PREMIUM * assets_given(t, me) as f64 } else { 0.0 }
+}
+
+/// An auction limit raised to keep the property from you while you're still
+/// bidding: a Hostile Builder or a Nemesis Hoarder.
+pub fn spite_limit(g: &Game, me: u8, limit: i64) -> i64 {
+    let Phase::Auction(a) = &g.phase else { return limit };
+    if !a.bidders.contains(&HUMAN) || g.is_human(me) {
+        return limit;
+    }
+    let factor = match (g.players[me as usize].style, mood(g, me)) {
+        (Style::Builder, m) if m >= Mood::Hostile => config::GRUDGE_BUILDER_DENY,
+        (Style::Hoarder, Mood::Nemesis) => config::GRUDGE_HOARDER_DENY,
+        _ => return limit,
+    };
+    limit.max((board::price(a.pos) as f64 * factor) as i64 / 10 * 10)
+}
+
+/// A Nemesis Hoarder buys anything in a set you've started, if it can pay.
+pub fn spite_buy(g: &Game, me: u8, pos: u8) -> bool {
+    g.players[me as usize].style == Style::Hoarder
+        && mood(g, me) == Mood::Nemesis
+        && g.owned_in_group(HUMAN, group_of(pos)) > 0
+        && g.players[me as usize].cash >= board::price(pos)
+}
+
+/// A Nemesis Builder builds hardest where you're about to land.
+pub fn spite_build(g: &Game, me: u8) -> bool {
+    g.players[me as usize].style == Style::Builder
+        && mood(g, me) == Mood::Nemesis
+        && !g.players[HUMAN as usize].bankrupt
+}
+
+/// The chance your next throw lands you on `pos`.
+pub fn your_landing_chance(g: &Game, pos: u8) -> f64 {
+    let from = g.players[HUMAN as usize].pos;
+    let d = (pos as i32 - from as i32).rem_euclid(40);
+    if (2..=12).contains(&d) { (6 - (d - 7).abs()) as f64 / 36.0 } else { 0.0 }
+}
+
+/// A Hostile Trader sets other bots up against you: it sells one of them the
+/// piece that completes their set at a fair price (a Nemesis even pays them
+/// to take it), as long as that bot isn't ahead of you.
+pub fn kingmaker_offer(g: &Game, me: u8, spare: i64) -> Option<Trade> {
+    if g.is_human(me)
+        || g.players[me as usize].style != Style::Trader
+        || mood(g, me) < Mood::Hostile
+        || g.players[HUMAN as usize].bankrupt
+    {
+        return None;
+    }
+    let yours = g.net_worth(HUMAN);
+    for b in opponents(g, me).filter(|&b| b != HUMAN && g.net_worth(b) <= yours) {
+        for (piece, owner) in set_completers(g, b) {
+            if owner != me || !tradeable(g, piece) || !group_of(piece).is_street() {
+                continue;
+            }
+            let mut t = Trade::new(me, b);
+            t.give = vec![piece];
+            make_fair(g, &mut t);
+            if mood(g, me) == Mood::Nemesis {
+                shift_cash(&mut t, b, round10_up(config::GRUDGE_KINGMAKER_GIFT * board::price(piece) as f64));
+            }
+            if net_cash(&t, me) >= -spare.max(0) && t.validate(g).is_ok() && !g.recently_rejected(&t, 30) {
+                return Some(t);
+            }
+        }
+    }
+    None
 }

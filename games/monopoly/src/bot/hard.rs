@@ -60,7 +60,8 @@ pub fn reserve(g: &Game, me: u8) -> i64 {
     });
     let worst = markov::quantile(outcomes, config::HARD_RISK);
     let base = (worst - common::loose_mortgage_value(g, me) / 2).max(config::HARD_MIN_RESERVE);
-    (base as f64 * common::persona(g, me).reserve) as i64
+    let spite = if common::spite_build(g, me) { config::GRUDGE_SPITE_RESERVE } else { 1.0 };
+    (base as f64 * common::persona(g, me).reserve * spite) as i64
 }
 
 pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
@@ -76,7 +77,7 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             }
             if g.trades_this_turn == 0
                 && g.doubles == 0
-                && let Some(t) = find_trade(brain, g, me, reserve)
+                && let Some(t) = common::kingmaker_offer(g, me, cash - reserve).or_else(|| find_trade(brain, g, me, reserve))
             {
                 return Action::Propose(t, false);
             }
@@ -93,7 +94,7 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
         }
         Phase::Buy { pos } => buy(g, me, *pos, reserve),
         Phase::Auction(a) => {
-            let limit = auction_limit(brain, g, me);
+            let limit = common::spite_limit(g, me, auction_limit(brain, g, me));
             if let Some(act) = common::bid_or_raise(g, me, limit, 0) {
                 return act;
             }
@@ -129,6 +130,9 @@ fn leave_jail(g: &Game, me: u8) -> bool {
 }
 
 fn buy(g: &Game, me: u8, pos: u8, reserve: i64) -> Action {
+    if common::spite_buy(g, me, pos) {
+        return Action::Buy;
+    }
     let cash = g.players[me as usize].cash;
     let price = board::price(pos);
     let grp = group_of(pos);
@@ -211,6 +215,7 @@ fn could_build(g: &Game, me: u8, pos: u8) -> bool {
 fn manage(g: &Game, me: u8, reserve: i64) -> Option<Action> {
     let cash = g.players[me as usize].cash;
     let hold_at_four = shortage_mode(g, me);
+    let spite = common::spite_build(g, me);
     let mut builds: Vec<(f64, u8)> = Vec::new();
     for grp in Group::STREETS {
         if !g.owns_group(me, grp) {
@@ -222,7 +227,9 @@ fn manage(g: &Game, me: u8, reserve: i64) -> Option<Action> {
                 continue;
             }
             let gain = income(g, me, m, h + 1) - income(g, me, m, h);
-            builds.push((gain / board::house_cost(m) as f64, m));
+            // Out for revenge: right where you're about to land is worth more.
+            let revenge = if spite { 1.0 + 6.0 * common::your_landing_chance(g, m) } else { 1.0 };
+            builds.push((revenge * gain / board::house_cost(m) as f64, m));
         }
     }
     builds.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -391,6 +398,7 @@ fn trade_candidates(g: &Game, me: u8, owner: u8, spare: i64, wide: bool) -> (usi
                 && t.validate(g).is_ok()
                 && !g.recently_rejected(t, 60)
                 && plausible(g, t)
+                && common::may_offer(g, me, t)
         });
         // Keep the batch small: the ones that look best on paper.
         candidates.sort_by(|a, b| common::trade_gain(g, b, me).total_cmp(&common::trade_gain(g, a, me)));

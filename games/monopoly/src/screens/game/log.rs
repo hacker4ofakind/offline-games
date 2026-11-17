@@ -273,7 +273,8 @@ fn describe_raw(e: &Event, b: BoardKind, skin: Option<usize>) -> Vec<Seg> {
         Event::GameOver { winner } => match winner {
             Some(w) => vec![who(*w, skin), gold(" wins the match!")],
             None => vec![(String::from("Game over"), theme::RED)],
-        },
+        },        // Only the bot's remark shows.
+        Event::Mood { .. } => Vec::new(),
     }
 }
 

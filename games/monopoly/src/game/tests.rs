@@ -878,3 +878,155 @@ fn the_bot_property_cap_never_blocks_raising_money_for_a_debt() {
     g.apply(1, Action::Mortgage(39)).unwrap();
     assert_eq!(g.players[1].cash, 200);
 }
+
+// ---- grudges ----------------------------------------------------------------------
+
+fn grudging() -> Game {
+    let mut g = game();
+    g.grudges.enabled = true;
+    g.record = true;
+    for (seat, style) in [(1, Style::Builder), (2, Style::Trader), (3, Style::Hoarder)] {
+        g.players[seat].style = style;
+    }
+    g
+}
+
+fn moods(g: &mut Game) -> Vec<(u8, grudge::Mood)> {
+    g.drain_events()
+        .into_iter()
+        .filter_map(|(e, _)| match e {
+            Event::Mood { player, mood } => Some((player, mood)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn against(g: &Game, bot: u8) -> u32 {
+    g.grudges.against.get(bot as usize).copied().unwrap_or(0)
+}
+
+#[test]
+fn skipping_big_rent_with_a_token_makes_the_owner_wary() {
+    for (houses, points) in [(1, 0), (3, 11)] {
+        let mut g = grudging();
+        give(&mut g, 1, &[37, 39]);
+        g.props[39].houses = houses; // $200 or $1,400 rent
+        g.tokens.tokens = 1;
+        set_turn(&mut g, 0);
+        g.players[0].pos = 35;
+        g.resolve_roll(0, 1, 3);
+        assert!(matches!(g.phase, Phase::Pay(_)));
+        g.apply(0, Action::SkipPayment).unwrap();
+        assert_eq!(against(&g, 1), points, "4 at $500, +1 per $125 over");
+        assert_eq!(g.grudges.infamy, 0, "only the owner minds");
+        let expect = if points > 0 { vec![(1, grudge::Mood::Wary)] } else { vec![] };
+        assert_eq!(moods(&mut g), expect);
+    }
+}
+
+#[test]
+fn grudges_off_add_nothing_and_change_nobody() {
+    let mut g = grudging();
+    g.grudges.enabled = false;
+    give(&mut g, 1, &[37, 39]);
+    g.props[39].houses = 5;
+    g.tokens.tokens = 1;
+    set_turn(&mut g, 0);
+    g.players[0].pos = 35;
+    g.resolve_roll(0, 1, 3);
+    g.apply(0, Action::SkipPayment).unwrap();
+    assert_eq!(against(&g, 1), 0);
+    g.grudges.against = vec![0, 99, 0, 0];
+    assert_eq!(g.grudges.mood(1), grudge::Mood::Friendly, "kept, but ignored while off");
+}
+
+#[test]
+fn a_reroll_onto_a_set_blocker_or_dark_blue_counts() {
+    // Jade has two oranges; your token re-roll lands on the third.
+    let mut g = grudging();
+    give(&mut g, 2, &[16, 18]);
+    set_turn(&mut g, 0);
+    g.players[0].pos = 12;
+    g.grudge_rerolled();
+    g.resolve_roll(0, 3, 4);
+    assert_eq!(g.phase, Phase::Buy { pos: 19 });
+    assert_eq!((against(&g, 2), g.grudges.infamy), (7, 1), "8 with Jade, 1 with everyone");
+
+    // An unowned dark blue: everyone minds.
+    let mut g = grudging();
+    set_turn(&mut g, 0);
+    g.players[0].pos = 33;
+    g.grudge_rerolled();
+    g.resolve_roll(0, 1, 3);
+    assert_eq!(g.grudges.infamy, 4);
+
+    // Browns don't count, and neither does a landing without a re-roll.
+    let mut g = grudging();
+    give(&mut g, 1, &[1]);
+    set_turn(&mut g, 0);
+    g.players[0].pos = 0;
+    g.grudge_rerolled();
+    g.resolve_roll(0, 1, 2);
+    set_turn(&mut g, 0);
+    g.players[0].pos = 33;
+    g.resolve_roll(0, 1, 3);
+    assert_eq!((against(&g, 1), g.grudges.infamy), (0, 0));
+}
+
+#[test]
+fn three_rejections_in_a_row_offend() {
+    let mut g = grudging();
+    give(&mut g, 1, &[6]);
+    let offer = || {
+        let mut t = Trade::new(1, 0);
+        t.give = vec![6];
+        t.get_cash = 100;
+        TradeOffer { trade: t, depth: 0 }
+    };
+    for _ in 0..2 {
+        g.pending_trade = Some(offer());
+        g.apply(0, Action::Reject).unwrap();
+    }
+    // Taking one resets the count.
+    g.pending_trade = Some(offer());
+    g.apply(0, Action::Accept).unwrap();
+    give(&mut g, 1, &[6]);
+    g.players[0].cash = 1500;
+    for _ in 0..3 {
+        g.pending_trade = Some(offer());
+        g.apply(0, Action::Reject).unwrap();
+    }
+    assert_eq!(against(&g, 1), 6);
+}
+
+#[test]
+fn a_forced_trade_makes_a_lasting_enemy_and_a_trader_gossips() {
+    let mut g = grudging();
+    give(&mut g, 2, &[39]);
+    set_turn(&mut g, 0);
+    let mut t = Trade::new(0, 2);
+    t.get = vec![39];
+    t.give_cash = 300;
+    g.apply(0, Action::Propose(t, true)).unwrap();
+    assert_eq!(against(&g, 2), 15);
+    assert_eq!(g.grudges.mood(2), grudge::Mood::Wary);
+    // Jade is Wary now, so the next lot gets around.
+    g.add_grudge(Some(2), grudge::Foul::RejectStreak);
+    assert_eq!(g.grudges.infamy, 3);
+    assert_eq!(g.grudges.mood(1), grudge::Mood::Friendly);
+}
+
+#[test]
+fn infamy_turns_everyone_hostile_at_once() {
+    let mut g = grudging();
+    g.drain_events();
+    for _ in 0..10 {
+        g.add_grudge(None, grudge::Foul::Advisor);
+    }
+    assert!(g.grudges.hated());
+    for bot in 1..=3 {
+        assert_eq!(g.grudges.mood(bot), grudge::Mood::Hostile);
+    }
+    let said = moods(&mut g);
+    assert_eq!(said.iter().filter(|m| m.1 == grudge::Mood::Hostile).count(), 3, "{said:?}");
+}

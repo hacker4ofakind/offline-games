@@ -325,6 +325,63 @@ pub const REMARK_GAP_ROUNDS: u32 = 3;
 /// Rent at or above this is worth a remark from payer or owner.
 pub const REMARK_RENT: i64 = 150;
 
+// ---- Grudges ------------------------------------------------------------------------
+// Foul play (mostly using tokens to dodge the bots) earns grudge points. Some
+// count against you with one bot, some with all three ("infamy"). A bot's
+// mood is its own points plus the infamy. Points last for the match.
+
+/// Moods by points: Wary, Hostile, Nemesis.
+pub const GRUDGE_WARY: u32 = 10;
+pub const GRUDGE_HOSTILE: u32 = 25;
+pub const GRUDGE_NEMESIS: u32 = 45;
+/// Infamy at which every bot is at least Hostile.
+pub const GRUDGE_HATED: u32 = 30;
+/// Skipping rent owed to a bot, from this much: the base points, plus one
+/// for every `GRUDGE_RENT_STEP` above it.
+pub const GRUDGE_RENT_FROM: i64 = 500;
+pub const GRUDGE_RENT_BASE: u32 = 4;
+pub const GRUDGE_RENT_STEP: i64 = 125;
+/// Skipping a card payment owed to a bot ("pay each player"), per bot.
+pub const GRUDGE_CARD_SKIP: u32 = 2;
+/// A token re-roll that lands on an unowned dark blue (every bot) ...
+pub const GRUDGE_REROLL_DARK_BLUE: u32 = 4;
+/// ... or on the last piece of a bot's set: to that bot, and to the rest.
+pub const GRUDGE_REROLL_BLOCK: u32 = 8;
+pub const GRUDGE_REROLL_BLOCK_OTHERS: u32 = 1;
+/// Turning down a bot's offer that Monte Carlo says is good for you.
+pub const GRUDGE_DECLINE_GOOD: u32 = 5;
+/// How much it must raise your chance of winning to count as good.
+pub const GRUDGE_GOOD_TRADE_EDGE: f64 = HARD_TRADE_EDGE;
+/// Turning down this many offers in a row from one bot ...
+pub const GRUDGE_REJECT_STREAK: u8 = 3;
+/// ... costs this much with it.
+pub const GRUDGE_REJECT_STREAK_POINTS: u32 = 6;
+/// Paid advice, with every bot.
+pub const GRUDGE_ADVISOR: u32 = 3;
+pub const GRUDGE_ODDS: u32 = 1;
+pub const GRUDGE_HINT: u32 = 1;
+pub const GRUDGE_HEAD_START: u32 = 3;
+/// A Forced Trade, with the bot it was forced on.
+pub const GRUDGE_FORCED_TRADE: u32 = 15;
+/// While a Trader is at least Wary, this share of the points it gets also
+/// goes to infamy: it tells the others.
+pub const GRUDGE_GOSSIP: f64 = 0.5;
+/// A Trader that is Wary charges you this share of the face value it hands
+/// over on top, and haggles this much harder.
+pub const GRUDGE_TRADER_PREMIUM: f64 = 0.25;
+pub const GRUDGE_TRADER_MARGIN: f64 = 1.5;
+/// Auction limits, as a multiple of the price, while you're still bidding:
+/// a Hostile Builder, a Nemesis Hoarder.
+pub const GRUDGE_BUILDER_DENY: f64 = 1.3;
+pub const GRUDGE_HOARDER_DENY: f64 = 1.5;
+/// A Nemesis Trader gives the bot it sets up this share of the price.
+pub const GRUDGE_KINGMAKER_GIFT: f64 = 0.25;
+/// When you're hated, bots let this share of a deal's face value go when
+/// trading with each other.
+pub const GRUDGE_GANG_UP_SLACK: f64 = 0.1;
+/// A Nemesis Builder keeps this share of its usual cash reserve.
+pub const GRUDGE_SPITE_RESERVE: f64 = 0.6;
+
 // ---- Paid advice ---------------------------------------------------------------------
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdviceKind {

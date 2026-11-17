@@ -14,7 +14,7 @@ pub struct SettingsScreen {
     row: usize,
 }
 
-const ROWS: usize = 4;
+const ROWS: usize = 5;
 
 impl SettingsScreen {
     pub fn new(_s: &Services) -> Self {
@@ -50,7 +50,8 @@ impl SettingsScreen {
                 let i = BotSpeed::ALL.iter().position(|&b| b == st.bot_speed).unwrap_or(0);
                 st.bot_speed = BotSpeed::ALL[cycle(i, 3)];
             }
-            2 => {
+            2 => st.grudges = !st.grudges,
+            3 => {
                 st.muted = !st.muted;
                 s.sound.muted = st.muted;
             }
@@ -69,13 +70,18 @@ impl SettingsScreen {
         let st = &s.save.settings;
         let w = 96u16;
         let top = c.y as i32 + 3 + ((c.height as i32 - 40) / 2).max(0);
-        let r = Rect::new(c.x + (c.width - w) / 2, top as u16, w, 22);
+        let r = Rect::new(c.x + (c.width - w) / 2, top as u16, w, 25);
         ui::panel(buf, r, theme::PANEL, Some(("SETTINGS", theme::TEXT)), None);
         let x = r.x as i32 + 4;
         let vol = format!("{}%", (st.volume * 100.0).round());
         let rows: [(&str, String, &str); ROWS] = [
             ("Board", st.board.title().to_string(), "Names and currency only: prices and rules are the same."),
             ("Bot speed", st.bot_speed.name().to_string(), "How fast bots animate. Any key fast-forwards a bot's turn."),
+            (
+                "Grudges",
+                if st.grudges { "on".into() } else { "off".into() },
+                "Dodge the bots with tokens or play dirty, and they turn on you.",
+            ),
             ("Sound", if st.muted { "off".into() } else { "on".into() }, "M toggles it outside a match too."),
             ("Volume", vol, ""),
         ];
@@ -93,7 +99,7 @@ impl SettingsScreen {
         }
         // A taste of the chosen board.
         let b = st.board;
-        let py = r.y as i32 + 15;
+        let py = r.y as i32 + 18;
         put(buf, x, py, "Preview", fg(theme::DIM));
         let samples = [1u8, 11, 24, 39];
         for (i, &pos) in samples.iter().enumerate() {

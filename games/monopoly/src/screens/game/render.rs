@@ -926,7 +926,7 @@ impl GameScreen {
         let need = rows + self.log_scroll;
         for entry in m.log[..shown].iter().rev() {
             let segs = log::describe(&entry.event, b, skin);
-            if segs.is_empty() {
+            if segs.is_empty() && entry.remark.is_none() {
                 continue;
             }
             // Newest first, so a remark goes in before the line it follows.
@@ -937,7 +937,7 @@ impl GameScreen {
                     lines.push(l);
                 }
             }
-            let wrapped = wrap_segments(&segs, w);
+            let wrapped = if segs.is_empty() { Vec::new() } else { wrap_segments(&segs, w) };
             for l in wrapped.into_iter().rev() {
                 lines.push(l);
             }

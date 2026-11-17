@@ -728,7 +728,11 @@ pub fn begin_match(s: &mut Services, difficulty: Difficulty, rules: Rules) {
         p.head_start_items -= 1;
         p.stats.head_starts_used += 1;
     }
-    let m = Match::new(difficulty, rules, head_start, rand::random::<u64>());
+    let mut m = Match::new(difficulty, rules, head_start, rand::random::<u64>());
+    m.game.grudges.enabled = s.save.settings.grudges;
+    if head_start {
+        m.game.add_grudge(None, crate::game::grudge::Foul::HeadStart);
+    }
     s.save.current_match = Some(m);
     s.persist();
 }

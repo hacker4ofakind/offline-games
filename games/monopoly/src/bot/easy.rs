@@ -29,7 +29,7 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             if g.trades_this_turn == 0
                 && g.doubles == 0
                 && brain.rng.chance(style.easy_trade_chance)
-                && let Some(t) = random_offer(brain, g, me)
+                && let Some(t) = common::kingmaker_offer(g, me, cash - 100).or_else(|| random_offer(brain, g, me))
             {
                 return Action::Propose(t, false);
             }
@@ -49,6 +49,9 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             Action::Roll
         }
         Phase::Buy { pos } => {
+            if common::spite_buy(g, me, *pos) {
+                return Action::Buy;
+            }
             let can = cash - board::price(*pos) >= reserve;
             if can && !silly(brain) { Action::Buy } else { Action::Decline }
         }
@@ -63,7 +66,7 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
                     l
                 }
             };
-            match common::next_bid(a.high, limit.min(cash - reserve)) {
+            match common::next_bid(a.high, common::spite_limit(g, me, limit).min(cash - reserve)) {
                 Some(bid) => Action::Bid(bid),
                 None => Action::Pass,
             }
@@ -103,6 +106,14 @@ fn manage(brain: &mut Brain, g: &Game, me: u8) -> Option<Action> {
             .into_iter()
             .filter(|&p| cash - board::house_cost(p) >= style.easy_build_spare)
             .collect();
+        // Out for revenge: right where you're about to land.
+        if common::spite_build(g, me)
+            && let Some(&p) = options.iter().max_by(|&&a, &&b| {
+                common::your_landing_chance(g, a).total_cmp(&common::your_landing_chance(g, b))
+            })
+        {
+            return Some(Action::Build(p));
+        }
         // Haphazard: any legal spot, and often not at all.
         if !options.is_empty() && (style.easy_always_builds || (!silly(brain) && brain.rng.chance(0.6))) {
             let pick = options[brain.rng.below(options.len() as u32) as usize];

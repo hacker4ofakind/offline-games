@@ -51,6 +51,12 @@ impl Brain {
 /// The bot's next decision. Always legal when the bot is the actor; if a bug
 /// ever made it illegal, `play` falls back to `fallback`.
 pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
+    // A bot with a grudge may not even listen.
+    if let Some(offer) = &g.pending_trade
+        && common::refuses(g, me, &offer.trade)
+    {
+        return Action::Reject;
+    }
     match brain.kind {
         BotKind::Easy => easy::decide(brain, g, me),
         BotKind::Medium => medium::decide(brain, g, me),
@@ -530,5 +536,135 @@ mod tests {
         println!("wins over {games} games: easy {}  medium {}  hard {}", wins[0], wins[1], wins[2]);
         assert!(wins[2] > wins[1] && wins[1] > wins[0], "{wins:?}");
     }
-}
 
+    // ---- grudges --------------------------------------------------------------------
+
+    /// `bot` with a personality and `points` held against you.
+    fn sore(g: &mut Game, bot: u8, style: Style, points: u32) {
+        g.players[bot as usize].style = style;
+        g.grudges.enabled = true;
+        g.grudges.against = vec![0; 4];
+        g.grudges.against[bot as usize] = points;
+    }
+
+    #[test]
+    fn a_wary_builder_wont_sell_you_a_street_at_any_price() {
+        let ask = |points: u32, pos: u8| {
+            let mut g = table();
+            sore(&mut g, 2, Style::Builder, points);
+            g.props[pos as usize].owner = Some(2);
+            let mut t = Trade::new(HUMAN, 2);
+            t.get = vec![pos];
+            t.give_cash = 1000;
+            answer(&mut g, t, 0)
+        };
+        assert_eq!(ask(0, 39), Action::Accept);
+        assert_eq!(ask(10, 39), Action::Reject, "no streets once Wary");
+        assert_eq!(ask(10, 5), Action::Accept, "a railroad is fine");
+        assert_eq!(ask(45, 5), Action::Reject, "nothing at all as a Nemesis");
+    }
+
+    #[test]
+    fn a_hoarder_goes_cold() {
+        // A deal it takes at once while friendly ...
+        let card_deal = |points: u32| {
+            let mut g = table();
+            sore(&mut g, 2, Style::Hoarder, points);
+            g.players[0].cards.push(crate::game::cards::DeckKind::Chance);
+            let mut t = Trade::new(HUMAN, 2);
+            t.give_cards = 1;
+            t.get_cash = 40;
+            answer(&mut g, t, 0)
+        };
+        assert_eq!(card_deal(0), Action::Accept);
+        assert_eq!(card_deal(25), Action::Reject, "Hostile: not even a good deal");
+        // ... and once Wary, no haggling: a flat no instead of a counter.
+        let lowball = |points: u32| {
+            let mut g = table();
+            sore(&mut g, 2, Style::Hoarder, points);
+            g.props[39].owner = Some(2);
+            let mut t = Trade::new(HUMAN, 2);
+            t.get = vec![39];
+            t.give_cash = 200;
+            answer(&mut g, t, 0)
+        };
+        assert!(matches!(lowball(0), Action::Counter(_)));
+        assert_eq!(lowball(10), Action::Reject);
+    }
+
+    #[test]
+    fn a_wary_trader_charges_you_more_and_a_hostile_one_stops_offering() {
+        let ask = |points: u32| {
+            let mut g = table();
+            sore(&mut g, 2, Style::Trader, points);
+            g.props[39].owner = Some(2);
+            let mut t = Trade::new(HUMAN, 2);
+            t.get = vec![39];
+            t.give_cash = 200;
+            let Action::Counter(c) = answer(&mut g, t, 0) else { panic!("should counter") };
+            c.get_cash
+        };
+        assert!(ask(10) >= ask(0) + 100, "{} vs {}", ask(10), ask(0));
+
+        // The trader would offer you a deal for your orange ...
+        let offer = |points: u32| {
+            let mut g = table();
+            sore(&mut g, 2, Style::Trader, points);
+            g.turn_idx = g.order.iter().position(|&p| p == 2).unwrap();
+            g.props[16].owner = Some(2);
+            g.props[18].owner = Some(2);
+            g.props[19].owner = Some(HUMAN);
+            let mut b = brain(&g, 2);
+            decide(&mut b, &g, 2)
+        };
+        assert!(matches!(offer(0), Action::Propose(t, false) if t.to == HUMAN));
+        assert_eq!(offer(25), Action::Roll, "... but not once Hostile");
+    }
+
+    #[test]
+    fn a_hostile_trader_sets_the_other_bots_up_against_you() {
+        let mut g = table();
+        sore(&mut g, 2, Style::Trader, 25);
+        g.turn_idx = g.order.iter().position(|&p| p == 2).unwrap();
+        g.players[0].cash = 3000;
+        g.props[16].owner = Some(1);
+        g.props[18].owner = Some(1);
+        g.props[19].owner = Some(2);
+        let mut b = brain(&g, 2);
+        let Action::Propose(t, false) = decide(&mut b, &g, 2) else { panic!("no offer") };
+        assert_eq!((t.to, t.give.clone()), (1, vec![19]));
+        // Not while that bot is ahead of you.
+        g.players[0].cash = 100;
+        assert_eq!(decide(&mut b, &g, 2), Action::Roll);
+    }
+
+    #[test]
+    fn spiteful_bots_outbid_you_and_snap_up_your_sets() {
+        let bid = |style: Style, points: u32, you_bidding: bool| {
+            let mut g = table();
+            sore(&mut g, 2, style, points);
+            let bidders = if you_bidding { vec![2, HUMAN] } else { vec![2, 1] };
+            g.phase = Phase::Auction(crate::game::Auction { pos: 39, high: 400, leader: Some(bidders[1]), bidders, turn: 0 });
+            let mut b = brain(&g, 2);
+            decide(&mut b, &g, 2)
+        };
+        assert_eq!(bid(Style::Builder, 0, true), Action::Pass);
+        assert!(matches!(bid(Style::Builder, 25, true), Action::Bid(_)), "Hostile: keeps it from you");
+        assert_eq!(bid(Style::Builder, 25, false), Action::Pass, "only while you're bidding");
+        assert_eq!(bid(Style::Hoarder, 25, true), Action::Pass);
+        assert!(matches!(bid(Style::Hoarder, 45, true), Action::Bid(_)));
+
+        let buy = |points: u32| {
+            let mut g = table();
+            sore(&mut g, 2, Style::Hoarder, points);
+            g.turn_idx = g.order.iter().position(|&p| p == 2).unwrap();
+            g.players[2].cash = 250;
+            g.props[16].owner = Some(HUMAN);
+            g.phase = Phase::Buy { pos: 18 };
+            let mut b = brain(&g, 2);
+            decide(&mut b, &g, 2)
+        };
+        assert_eq!(buy(0), Action::Decline);
+        assert_eq!(buy(45), Action::Buy);
+    }
+}

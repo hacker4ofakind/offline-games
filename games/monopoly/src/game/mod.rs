@@ -8,6 +8,7 @@
 
 pub mod board;
 pub mod cards;
+pub mod grudge;
 pub mod rng;
 pub mod trade;
 
@@ -293,6 +294,8 @@ pub enum Event {
     InDebt { player: u8, amount: i64 },
     Bankrupt { player: u8, creditor: Payee },
     GameOver { winner: Option<u8> },
+    /// A bot's mood towards you got worse (shown only as its remark).
+    Mood { player: u8, mood: grudge::Mood },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -364,6 +367,9 @@ pub struct Game {
     /// The human's turns so far: the match's round counter.
     pub human_turns: u32,
     pub tokens: TokenState,
+    /// How the bots feel about you.
+    #[serde(default)]
+    pub grudges: grudge::Grudges,
     pub pending_trade: Option<TradeOffer>,
     pub trade_memory: Vec<TradeMemo>,
     pub trades_this_turn: u8,
@@ -461,6 +467,7 @@ impl Game {
             turn_no: 0,
             human_turns: 0,
             tokens: TokenState::default(),
+            grudges: grudge::Grudges::default(),
             pending_trade: None,
             trade_memory: Vec::new(),
             trades_this_turn: 0,
@@ -1007,6 +1014,7 @@ impl Game {
                     return Err("no token to spend this turn");
                 }
                 self.spend_token();
+                self.grudge_rerolled();
                 self.emit(Event::Rerolled { player: who });
                 self.manage_count = 0;
                 let (a, b) = self.roll_dice(who, DiceWhy::Move);
@@ -1080,6 +1088,15 @@ impl Game {
                     amount: p.amount,
                     kind: p.kind,
                 });
+                if let Payee::Player(owner) = p.to {
+                    match p.kind {
+                        PayKind::Rent if p.amount >= config::GRUDGE_RENT_FROM => {
+                            self.add_grudge(Some(owner), grudge::Foul::SkippedRent(p.amount))
+                        }
+                        PayKind::Card => self.add_grudge(Some(owner), grudge::Foul::SkippedCard),
+                        _ => {}
+                    }
+                }
                 self.resume();
             }
             (Phase::Debt(p), Action::Pay) => {
@@ -1298,6 +1315,7 @@ impl Game {
     }
 
     fn land(&mut self, p: u8, pos: u8, mode: LandMode) {
+        self.grudge_landed(p, pos);
         let sp = board::space(pos);
         match sp.kind {
             Kind::Street | Kind::Railroad | Kind::Utility => {
@@ -1640,6 +1658,7 @@ impl Game {
         }
         if forced {
             self.forced_used = true;
+            self.add_grudge(Some(t.to), grudge::Foul::ForcedTrade);
             self.execute_trade(&t);
             self.emit(Event::TradeDone { trade: t, forced: true });
             return Ok(());
@@ -1656,6 +1675,9 @@ impl Game {
         match action {
             Action::Accept => {
                 self.pending_trade = None;
+                if self.is_human(who) {
+                    self.grudge_answered(offer.trade.from, true);
+                }
                 let t = offer.trade;
                 if t.validate(self).is_ok() {
                     self.execute_trade(&t);
@@ -1669,7 +1691,10 @@ impl Game {
             Action::Reject => {
                 self.pending_trade = None;
                 self.remember_rejection(&offer.trade);
-                self.emit(Event::TradeRejected { trade: offer.trade });
+                self.emit(Event::TradeRejected { trade: offer.trade.clone() });
+                if self.is_human(who) {
+                    self.grudge_answered(offer.trade.from, false);
+                }
                 Ok(())
             }
             Action::Counter(t) => {

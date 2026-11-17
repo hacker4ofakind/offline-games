@@ -57,17 +57,19 @@ impl SetupScreen {
             selected,
             moved_at: s.now,
             focus: 0,
-            rules: Rules::default(),
+            // The new-match defaults (daily challenges keep `Rules::default()`).
+            rules: Rules { go_bonus: true, auction_to_lander: true, ..Rules::default() },
         }
     }
 
-    /// The house rules on offer: the auction-money rule only with auctions on.
+    /// The house rules on offer: the auction-money rule only with auctions
+    /// on. "No auctions", off by default, sits at the bottom.
     fn rule_rows(&self) -> Vec<RuleRow> {
-        let mut v = vec![RuleRow::FreeParking, RuleRow::NoAuctions];
+        let mut v = vec![RuleRow::FreeParking];
         if self.rules.auctions {
             v.push(RuleRow::AuctionToLander);
         }
-        v.extend([RuleRow::GoBonus, RuleRow::DoubleFree]);
+        v.extend([RuleRow::GoBonus, RuleRow::DoubleFree, RuleRow::NoAuctions]);
         v
     }
 
@@ -96,7 +98,11 @@ impl SetupScreen {
                 let r = &mut self.rules;
                 match rows[self.focus - 1] {
                     RuleRow::FreeParking => r.free_parking = !r.free_parking,
-                    RuleRow::NoAuctions => r.auctions = !r.auctions,
+                    RuleRow::NoAuctions => {
+                        r.auctions = !r.auctions;
+                        // The row list changes length; keep focus on this (last) row.
+                        self.focus = self.rule_rows().len();
+                    }
                     RuleRow::AuctionToLander => r.auction_to_lander = !r.auction_to_lander,
                     RuleRow::GoBonus => r.go_bonus = !r.go_bonus,
                     RuleRow::DoubleFree => r.double_free = !r.double_free,

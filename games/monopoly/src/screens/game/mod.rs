@@ -123,7 +123,7 @@ pub struct GameScreen {
     /// Asking how to go bankrupt: end now, or watch the rest.
     bankrupt_choice: bool,
     auction_bid: i64,
-    auction_pos: Option<(u32, u8)>,
+    auction_pos: Option<(u32, u8, i64)>,
     last_frame: Instant,
     /// Advice pressed once, waiting for the press that confirms the price.
     advice_armed: Option<(AdviceKind, Instant)>,
@@ -380,8 +380,9 @@ impl GameScreen {
         if let Some(m) = s.save.current_match.as_ref()
             && let Phase::Auction(a) = &m.game.phase
         {
-            let key = (m.game.turn_no, a.pos);
-            if self.auction_pos != Some(key) || self.auction_bid <= a.high {
+            // Reset on a new auction or a new top bid only, so a half-typed bid survives.
+            let key = (m.game.turn_no, a.pos, a.high);
+            if self.auction_pos != Some(key) {
                 self.auction_pos = Some(key);
                 self.auction_bid = (a.high + 10).max(10);
             }
@@ -1034,6 +1035,19 @@ impl GameScreen {
             Phase::Auction(a) => {
                 if matches!(k.code, KeyCode::Char('t' | 'T')) {
                     self.open_trade(s);
+                } else if matches!(k.code, KeyCode::Enter | KeyCode::Char(' '))
+                    && self.auction_bid <= a.high
+                    && me.cash > a.high
+                {
+                    // Too low: don't bid for them. Snap the box up and say so.
+                    self.auction_bid = a.high + 1;
+                    let b = s.save.settings.board;
+                    let msg = format!(
+                        "Your bid has to beat {}. Set to {}; press Enter to bid it.",
+                        b.money(a.high),
+                        b.money(a.high + 1)
+                    );
+                    self.nope(&msg, s.now);
                 } else if let Some(action) = auction::key(k, &mut self.auction_bid, &a, me.cash) {
                     self.act(s, action);
                 }

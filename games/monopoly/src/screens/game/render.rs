@@ -5,9 +5,9 @@ use super::{GameScreen, Mode, auction, log};
 use crate::anim::{self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse};
 use crate::app::{Services, render_status_strip};
 use crate::config;
-use crate::game::board::{self, Kind};
+use crate::game::board;
 use crate::game::cards::{self, DeckKind};
-use crate::game::{Event, HUMAN, LandMode, Phase};
+use crate::game::{Event, HUMAN, Phase};
 use crate::match_state::Match;
 use crate::ui::board::{BoardDraw, BoardLayout, draw_board, piece, seat_name};
 use crate::ui::deed::{DEED_H, DEED_W, draw_deed};
@@ -168,16 +168,8 @@ impl GameScreen {
         if !self.idle() {
             return None;
         }
-        let g = &m.game;
         let _ = s;
-        match &g.phase {
-            Phase::Rolled { a, b } if g.actor() == Some(HUMAN) => {
-                let me = &g.players[HUMAN as usize];
-                if me.in_jail && a != b {
-                    return None;
-                }
-                Some(((me.pos + a + b) % 40, theme::PLAYER))
-            }
+        match &m.game.phase {
             Phase::Buy { pos } => Some((*pos, theme::GREEN)),
             Phase::Auction(a) => Some((a.pos, theme::GOLD)),
             _ => None,
@@ -575,54 +567,17 @@ impl GameScreen {
             return;
         }
         let g = &m.game;
-        let (text, color) = if !self.idle() {
-            (String::new(), theme::DIM)
-        } else if let Some(a) = g.actor()
+        if !self.idle() {
+            return;
+        }
+        if let Some(a) = g.actor()
             && a != HUMAN
         {
             let dots = ".".repeat(1 + (elapsed_ms(s.start, now) / 400 % 3) as usize);
             let what = if g.pending_trade.is_some() { "is considering the offer" } else { "is thinking" };
-            (format!("{} {what}{dots}", seat_name(a)), theme::DIM)
-        } else {
-            (self.preview_text(m, s), theme::TEXT)
-        };
-        put_centered(buf, r, y, &clip(&text, r.width as usize - 2), fg(color).bg(theme::CENTER_BG));
-    }
-
-    /// For the re-roll decision: where these dice would take you.
-    fn preview_text(&self, m: &Match, s: &Services) -> String {
-        let g = &m.game;
-        let b = s.save.settings.board;
-        let Phase::Rolled { a, b: d2 } = g.phase else { return String::new() };
-        let me = &g.players[HUMAN as usize];
-        if me.in_jail && a != d2 {
-            return "No doubles: you'd stay in jail".into();
+            let text = format!("{} {what}{dots}", seat_name(a));
+            put_centered(buf, r, y, &clip(&text, r.width as usize - 2), fg(theme::DIM).bg(theme::CENTER_BG));
         }
-        if !me.in_jail && a == d2 && g.doubles == 2 {
-            return "Third doubles in a row: that's jail!".into();
-        }
-        let dest = (me.pos + a + d2) % 40;
-        let sp = board::space(dest);
-        let free = a == d2 && !me.in_jail && g.rules.double_free;
-        let what = match sp.kind {
-            Kind::Street | Kind::Railroad | Kind::Utility if free && g.props[dest as usize].owner != Some(HUMAN) => {
-                "doubles: no rent, no buying".to_string()
-            }
-            Kind::Street | Kind::Railroad | Kind::Utility => match g.props[dest as usize].owner {
-                None => format!("for sale at {}", b.money(sp.price as i64)),
-                Some(HUMAN) => "yours".into(),
-                Some(o) => {
-                    let rent = g.rent(dest, a + d2, LandMode::Normal);
-                    format!("{}'s: rent {}", seat_name(o), b.money(rent))
-                }
-            },
-            Kind::Tax(t) => format!("pay {}", b.money(t as i64)),
-            Kind::GoToJail => "straight to jail".into(),
-            Kind::Chance | Kind::Chest => "draw a card".into(),
-            Kind::FreeParking if g.rules.free_parking => format!("jackpot {}", b.money(g.pot)),
-            _ => "safe".into(),
-        };
-        format!("→ {} ({what})", b.name(dest))
     }
 
     // ---- right-hand panel ----------------------------------------------------------
@@ -828,17 +783,6 @@ impl GameScreen {
                     }
                     keys.push(("P", "properties".into()));
                     keys.push(("T", "trade".into()));
-                }
-                Phase::Rolled { a, b: d2 } => {
-                    lines.push((format!("You rolled {a} + {d2}. Keep it or throw again?"), theme::TEXT));
-                    token_line(&mut lines);
-                    keys.push(("Space", "move".into()));
-                    if g.token_usable() {
-                        keys.push(("E", "re-roll (1 token)".into()));
-                    }
-                    if g.wait_eligible() {
-                        keys.push(("W", "wait 5 min for a token".into()));
-                    }
                 }
                 Phase::Buy { pos } => {
                     lines.push((format!("Buy {} for {}?", b.name(*pos), b.money(board::price(*pos))), theme::GREEN));

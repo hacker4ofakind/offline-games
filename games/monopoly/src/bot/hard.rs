@@ -91,7 +91,6 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             }
             Action::Roll
         }
-        Phase::Rolled { .. } => Action::Continue,
         Phase::Buy { pos } => buy(g, me, *pos, reserve),
         Phase::Auction(a) => {
             let limit = auction_limit(brain, g, me);

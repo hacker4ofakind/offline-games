@@ -65,7 +65,6 @@ pub fn fallback(g: &Game, me: u8) -> Action {
     }
     match &g.phase {
         Phase::PreRoll => Action::Roll,
-        Phase::Rolled { .. } => Action::Continue,
         Phase::Buy { .. } => Action::Decline,
         Phase::Auction(_) => Action::Pass,
         Phase::Pay(_) => Action::Pay,

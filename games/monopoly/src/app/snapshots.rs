@@ -291,7 +291,7 @@ fn snapshots() {
         match ph {
             Phase::Buy { .. } => key(&mut app, KeyCode::Char('n')),
             Phase::Auction(_) => key(&mut app, KeyCode::Char('n')),
-            Phase::Pay(_) | Phase::Rolled { .. } => key(&mut app, KeyCode::Char(' ')),
+            Phase::Pay(_) => key(&mut app, KeyCode::Char(' ')),
             Phase::Debt(_) => key(&mut app, KeyCode::Char('a')),
             Phase::PostRoll | Phase::PreRoll => break,
             Phase::GameOver => break,
@@ -313,7 +313,7 @@ fn snapshots() {
             let ph = m(&app).game.phase.clone();
             match ph {
                 Phase::Buy { .. } | Phase::Auction(_) => key(&mut app, KeyCode::Char('n')),
-                Phase::Pay(_) | Phase::Rolled { .. } => key(&mut app, KeyCode::Char(' ')),
+                Phase::Pay(_) => key(&mut app, KeyCode::Char(' ')),
                 Phase::Debt(_) => key(&mut app, KeyCode::Char('a')),
                 Phase::PostRoll | Phase::PreRoll | Phase::GameOver => break,
             }

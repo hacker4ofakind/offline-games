@@ -186,9 +186,6 @@ pub enum Phase {
     /// Start of a turn (or an extra roll after doubles): manage, trade, roll,
     /// or get out of jail.
     PreRoll,
-    /// Dice thrown but not moved yet. No longer entered (the token re-roll
-    /// now comes after the move); kept so older saves still load.
-    Rolled { a: u8, b: u8 },
     Buy { pos: u8 },
     Auction(Auction),
     /// The human may cancel this payment with a token.
@@ -303,9 +300,7 @@ pub enum Action {
     Roll,
     PayJail,
     UseJailCard,
-    /// Rolled phase: move with these dice.
-    Continue,
-    /// Rolled phase: spend a token to throw again.
+    /// After the landing, once the turn would be over: spend a token to throw again.
     Reroll,
     Buy,
     Decline,
@@ -1004,7 +999,6 @@ impl Game {
                 self.deck(deck).return_jail_card();
                 self.release(who, LeaveHow::Card);
             }
-            (Phase::Rolled { a, b }, Action::Continue) => self.resolve_roll(who, a, b),
             (Phase::PostRoll, Action::Reroll) => {
                 if !self.reroll_possible(who) {
                     return Err("you can only roll again once your turn would be over");

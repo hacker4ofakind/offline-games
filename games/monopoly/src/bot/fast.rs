@@ -28,7 +28,6 @@ pub fn decide(g: &Game, me: u8) -> Action {
             }
             Action::Roll
         }
-        Phase::Rolled { .. } => Action::Continue,
         Phase::Buy { pos } => {
             let price = board::price(*pos);
             let completes = g.owned_in_group(me, group_of(*pos)) + 1 == group_of(*pos).members().len();

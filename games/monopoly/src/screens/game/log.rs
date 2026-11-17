@@ -77,7 +77,7 @@ pub fn advice_text(a: &Action, limit: Option<i64>, b: BoardKind) -> String {
         )
     };
     let said = match a {
-        Action::Roll | Action::Continue => "Roll.".to_string(),
+        Action::Roll => "Roll.".to_string(),
         Action::PayJail => "Pay to leave jail.".to_string(),
         Action::UseJailCard => "Use your jail card.".to_string(),
         Action::Buy => "Buy it.".to_string(),

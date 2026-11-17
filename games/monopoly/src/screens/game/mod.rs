@@ -735,6 +735,9 @@ impl GameScreen {
                 let _ = m.game.apply(bot, fb);
             }
             s.dirty = true;
+            // Queue the animations at once, so no frame draws the board as
+            // idle at the new phase (that lit the landing cell before the dice).
+            self.collect_events(s);
             return;
         }
         if matches!(self.mode, Mode::Pause(_)) || s.modal.is_some() {
@@ -792,6 +795,8 @@ impl GameScreen {
                 self.message = None;
                 self.advisor_note = None;
                 s.persist();
+                // As for bots: queue the animations before the next draw.
+                self.collect_events(s);
                 true
             }
             Err(e) => {
@@ -974,22 +979,6 @@ impl GameScreen {
                     self.act(s, Action::UseJailCard);
                 }
                 KeyCode::Char('t' | 'T') => self.open_trade(s),
-                _ => {}
-            },
-            Phase::Rolled { .. } => match k.code {
-                KeyCode::Char(' ') | KeyCode::Enter => {
-                    self.act(s, Action::Continue);
-                }
-                KeyCode::Char('e' | 'E') => {
-                    if g.token_usable() {
-                        self.act(s, Action::Reroll);
-                    } else if tokens == 0 {
-                        self.nope("You have no tokens. Level up to earn some.", now);
-                    } else {
-                        self.nope("Only one token per turn.", now);
-                    }
-                }
-                KeyCode::Char('w' | 'W') => self.offer_wait(s),
                 _ => {}
             },
             Phase::Buy { pos } => match k.code {

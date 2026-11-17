@@ -44,7 +44,6 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             }
             Action::Roll
         }
-        Phase::Rolled { .. } => Action::Continue,
         Phase::Buy { pos } => {
             let price = board::price(*pos);
             let grp = group_of(*pos);

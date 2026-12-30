@@ -102,8 +102,7 @@ fn snapshots() {
     key(&mut app, KeyCode::Esc);
     run_for(&mut app, 50);
     dump(&mut app, "waiting for token (Esc ignored)", &mut out);
-    app.s.save.current_match.as_mut().unwrap().wait_started_at =
-        Some(config::now_ms() - config::wait_token_ms());
+    app.s.save.current_match.as_mut().unwrap().wait_started_at = Some(config::now_ms() - config::wait_token_ms());
     run_for(&mut app, 100);
     assert!(m(&app).wait_started_at.is_none());
     assert_eq!(m(&app).max_rolls, 4);
@@ -123,10 +122,7 @@ fn snapshots() {
     key(&mut app, KeyCode::Up);
     key(&mut app, KeyCode::Enter);
     run_for(&mut app, 100);
-    assert!(
-        matches!(app.screen, Screen::Menu(_)),
-        "only quit works on break"
-    );
+    assert!(matches!(app.screen, Screen::Menu(_)), "only quit works on break");
     app.s.pomodoro.break_started_at -= config::break_ms();
     run_for(&mut app, 400);
     dump(&mut app, "break over", &mut out);
@@ -194,10 +190,7 @@ fn snapshots() {
         xp: 278,
         start_level: 1,
         start_xp: 60,
-        level_ups: vec![LevelUp {
-            level: 2,
-            tokens: 9,
-        }],
+        level_ups: vec![LevelUp { level: 2, tokens: 9 }],
     };
     app.go(Screen::Results(ResultsScreen::new(reward, &app.s)));
     run_for(&mut app, 4_300);

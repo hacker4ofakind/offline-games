@@ -1,13 +1,13 @@
 //! Today's daily challenge: the twist, the attempts, the latest result with
 //! Complete or Try again, the streak, and the last two weeks.
 
-use arcade::anim::{mix, pulse};
 use crate::app::{Nav, Screen, Services, render_status_strip, to_menu};
 use crate::config;
 use crate::daily::{self, Twist};
 use crate::screens::game::GameScreen;
 use crate::sound::sfx;
 use crate::ui::{self, bold, fg, hints, put, put_centered, put_right, theme};
+use arcade::anim::{mix, pulse};
 use chrono::Datelike;
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
@@ -61,7 +61,10 @@ impl DailyScreen {
                     s.play(sfx::COINS);
                     s.toast(format!("Daily challenge complete: +{paid} tokens"), theme::GOLD);
                     for b in s.save.profile.award_career(s.wall) {
-                        s.toast(format!("Badge earned: {} {}  ·  +{} tokens", b.icon(), b.name(), b.tokens()), theme::GOLD);
+                        s.toast(
+                            format!("Badge earned: {} {}  ·  +{} tokens", b.icon(), b.name(), b.tokens()),
+                            theme::GOLD,
+                        );
                     }
                     s.persist();
                 }
@@ -109,7 +112,13 @@ impl DailyScreen {
         }
         put(buf, x, y + 5, &tries, fg(theme::ACCENT));
         let streak = if d.completed { d.streak } else { d.streak_if_completed().saturating_sub(1) };
-        put_right(buf, r.right() as i32 - 4, y + 5, &format!("Streak: {streak} day{}", if streak == 1 { "" } else { "s" }), bold(theme::GOLD));
+        put_right(
+            buf,
+            r.right() as i32 - 4,
+            y + 5,
+            &format!("Streak: {streak} day{}", if streak == 1 { "" } else { "s" }),
+            bold(theme::GOLD),
+        );
 
         // Where today stands, and what you can do.
         let r2 = Rect::new(x0, top + 10, w, 8);
@@ -118,21 +127,57 @@ impl DailyScreen {
         let mut keys: Vec<(&str, &str)> = Vec::new();
         if d.completed {
             let paid = d.history.last().filter(|h| h.day == d.day).map_or(0, |h| h.tokens);
-            put(buf, x, y, &format!("Done for today: +{paid} tokens. Come back tomorrow for {}.", Twist::of(d.day + 1).name()), bold(theme::GREEN));
+            put(
+                buf,
+                x,
+                y,
+                &format!("Done for today: +{paid} tokens. Come back tomorrow for {}.", Twist::of(d.day + 1).name()),
+                bold(theme::GREEN),
+            );
         } else if Self::in_progress(s) {
             let m = s.save.daily_match.as_ref().unwrap();
-            put(buf, x, y, &format!("Attempt {} is in progress, round {} of {}.", d.attempts, m.game.human_turns.max(1), config::DAILY.rounds), fg(theme::TEXT));
+            put(
+                buf,
+                x,
+                y,
+                &format!(
+                    "Attempt {} is in progress, round {} of {}.",
+                    d.attempts,
+                    m.game.human_turns.max(1),
+                    config::DAILY.rounds
+                ),
+                fg(theme::TEXT),
+            );
             keys.push(("Enter", "continue"));
         } else if let Some(res) = &d.result {
             let place = ["1st", "2nd", "3rd", "4th"][res.place as usize - 1];
-            put(buf, x, y, &format!("Attempt {}: {place} place, worth {} (peak {} vs the bots' {}).", d.attempts, b.money(res.net_worth), b.money(res.peak), b.money(res.bots_peak)), fg(theme::TEXT));
+            put(
+                buf,
+                x,
+                y,
+                &format!(
+                    "Attempt {}: {place} place, worth {} (peak {} vs the bots' {}).",
+                    d.attempts,
+                    b.money(res.net_worth),
+                    b.money(res.peak),
+                    b.money(res.bots_peak)
+                ),
+                fg(theme::TEXT),
+            );
             let total = res.tokens + d.streak_bonus();
-            put(buf, x, y + 1, &format!("Complete now for {total} tokens ({} + {} streak bonus).", res.tokens, d.streak_bonus()), bold(theme::GOLD));
+            put(
+                buf,
+                x,
+                y + 1,
+                &format!("Complete now for {total} tokens ({} + {} streak bonus).", res.tokens, d.streak_bonus()),
+                bold(theme::GOLD),
+            );
             keys.push(("C", "complete"));
             if d.can_retry() {
                 let armed = self.retry_armed.is_some_and(|at| s.now.duration_since(at).as_millis() < 4_000);
                 if armed {
-                    let warn = format!("Press R again: attempt {} cancels this result ({total} tokens).", d.attempts + 1);
+                    let warn =
+                        format!("Press R again: attempt {} cancels this result ({total} tokens).", d.attempts + 1);
                     put(buf, x, y + 3, &warn, bold(mix(theme::RED, theme::TEXT, 0.3 * pulse(s.t(), 1.5))));
                 }
                 keys.push(("R", "try again"));
@@ -164,7 +209,13 @@ impl DailyScreen {
             put(buf, cx, r3.y as i32 + 3, &mark, bold(color));
         }
         let st = &s.save.profile.stats;
-        put_centered(buf, r3, r3.y as i32 + 4, &format!("Completed {}  ·  finished on top {}", st.daily_completed, st.daily_won), fg(theme::DIM));
+        put_centered(
+            buf,
+            r3,
+            r3.y as i32 + 4,
+            &format!("Completed {}  ·  finished on top {}", st.daily_completed, st.daily_won),
+            fg(theme::DIM),
+        );
 
         keys.push(("Esc", "back"));
         hints(buf, c, c.bottom() as i32 - 2, &keys);

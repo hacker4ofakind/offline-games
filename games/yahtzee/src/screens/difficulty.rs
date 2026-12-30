@@ -1,8 +1,8 @@
-use arcade::anim::{ease_out_back, mix, progress, pulse};
 use crate::app::{ModalKind, Nav, Screen, Services, render_status_strip, to_menu};
 use crate::game::{Difficulty, Match};
 use crate::screens::game::GameScreen;
 use crate::sound::sfx;
+use arcade::anim::{ease_out_back, mix, progress, pulse};
 use arcade::ui::{self, bold, fg, hints, put, put_centered, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
@@ -66,15 +66,8 @@ fn color(d: Difficulty) -> ratatui::style::Color {
 
 impl DifficultyScreen {
     pub fn new(s: &Services) -> Self {
-        let selected = s
-            .save
-            .current_match
-            .as_ref()
-            .map_or(1, |m| m.difficulty.index());
-        DifficultyScreen {
-            selected,
-            moved_at: s.now,
-        }
+        let selected = s.save.current_match.as_ref().map_or(1, |m| m.difficulty.index());
+        DifficultyScreen { selected, moved_at: s.now }
     }
 
     pub fn key(&mut self, k: KeyEvent, s: &mut Services) -> Nav {
@@ -114,13 +107,7 @@ impl DifficultyScreen {
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
         let t = s.t();
         render_status_strip(buf, c, c.y as i32, s, "New game");
-        put_centered(
-            buf,
-            c,
-            c.y as i32 + 2,
-            "Choose your opponent",
-            bold(theme::TEXT),
-        );
+        put_centered(buf, c, c.y as i32 + 2, "Choose your opponent", bold(theme::TEXT));
         put_centered(
             buf,
             c,
@@ -135,50 +122,24 @@ impl DifficultyScreen {
         let x0 = c.x + (c.width - total) / 2;
         for (i, d) in Difficulty::ALL.into_iter().enumerate() {
             let sel = i == self.selected;
-            let pop = if sel {
-                ease_out_back(progress(self.moved_at, s.now, 260))
-            } else {
-                0.0
-            };
+            let pop = if sel { ease_out_back(progress(self.moved_at, s.now, 260)) } else { 0.0 };
             let lift = (pop * 1.0).round() as u16;
             let r = Rect::new(x0 + i as u16 * (card_w + gap), c.y + 5 - lift, card_w, 19);
             let col = color(d);
-            let border = if sel {
-                mix(col, theme::TEXT, 0.25 * pulse(t, 1.5))
-            } else {
-                theme::PANEL
-            };
-            ui::panel(
-                buf,
-                r,
-                border,
-                Some((d.name(), if sel { col } else { theme::DIM })),
-                None,
-            );
+            let border = if sel { mix(col, theme::TEXT, 0.25 * pulse(t, 1.5)) } else { theme::PANEL };
+            ui::panel(buf, r, border, Some((d.name(), if sel { col } else { theme::DIM })), None);
             let (x, y) = (r.x as i32 + 2, r.y as i32 + 2);
             let pips = "●".repeat(i + 1) + &"○".repeat(2 - i);
             put(buf, x, y, &pips, bold(col));
             for (j, line) in blurb(d).iter().enumerate() {
-                put(
-                    buf,
-                    x,
-                    y + 2 + j as i32,
-                    line,
-                    fg(if sel { theme::TEXT } else { theme::DIM }),
-                );
+                put(buf, x, y + 2 + j as i32, line, fg(if sel { theme::TEXT } else { theme::DIM }));
             }
             put(buf, x, y + 8, "Average score", fg(theme::DIM));
             put(buf, x + 16, y + 8, avg(d), bold(theme::TEXT));
             put(buf, x, y + 10, "Win reward", fg(theme::DIM));
             put(buf, x, y + 11, xp_rule(d), fg(theme::GOLD));
             let st = &s.save.profile.stats.by_difficulty[i];
-            put(
-                buf,
-                x,
-                y + 13,
-                &format!("Your record: {}W {}L {}T", st.wins, st.losses, st.ties),
-                fg(theme::DIM),
-            );
+            put(buf, x, y + 13, &format!("Your record: {}W {}L {}T", st.wins, st.losses, st.ties), fg(theme::DIM));
             if d == Difficulty::Hard && s.extra.strategy().is_none() {
                 let p = s.extra.progress();
                 put(buf, x, y + 15, "Preparing strategy", fg(theme::DIM));
@@ -193,19 +154,10 @@ impl DifficultyScreen {
                 buf,
                 c,
                 c.y as i32 + 26,
-                &format!(
-                    "You have an unfinished game vs the {} bot (round {}).",
-                    m.difficulty.name(),
-                    m.round
-                ),
+                &format!("You have an unfinished game vs the {} bot (round {}).", m.difficulty.name(), m.round),
                 fg(theme::GOLD),
             );
         }
-        hints(
-            buf,
-            c,
-            c.y as i32 + 29,
-            &[("←→", "choose"), ("Enter", "start"), ("Esc", "back")],
-        );
+        hints(buf, c, c.y as i32 + 29, &[("←→", "choose"), ("Enter", "start"), ("Esc", "back")]);
     }
 }

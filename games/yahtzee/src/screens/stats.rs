@@ -1,7 +1,7 @@
-use arcade::anim::{ease_out_cubic, progress};
 use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::game::Difficulty;
 use crate::sound::sfx;
+use arcade::anim::{ease_out_cubic, progress};
 use arcade::ui::{self, bold, fg, hints, put, put_right, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
@@ -18,10 +18,7 @@ impl StatsScreen {
     }
 
     pub fn key(&mut self, k: KeyEvent, s: &mut Services) -> Nav {
-        if matches!(
-            k.code,
-            KeyCode::Esc | KeyCode::Enter | KeyCode::Backspace | KeyCode::Char(' ')
-        ) {
+        if matches!(k.code, KeyCode::Esc | KeyCode::Enter | KeyCode::Backspace | KeyCode::Char(' ')) {
             s.play(sfx::CLICK);
             return to_menu(s);
         }
@@ -38,10 +35,7 @@ impl StatsScreen {
         ui::panel(buf, r, theme::PANEL, Some(("MATCHES", theme::TEXT)), None);
         let (x, y) = (r.x as i32 + 3, r.y as i32 + 2);
         let cols = [26, 36, 46, 56, 66, 76, 84];
-        for (i, h) in ["Played", "Won", "Lost", "Tied", "Win %", "Best", "Avg"]
-            .iter()
-            .enumerate()
-        {
+        for (i, h) in ["Played", "Won", "Lost", "Tied", "Win %", "Best", "Avg"].iter().enumerate() {
             put_right(buf, x + cols[i] - 3, y, h, fg(theme::DIM));
         }
         for (row, d) in Difficulty::ALL.into_iter().enumerate() {
@@ -49,16 +43,8 @@ impl StatsScreen {
             let yy = y + 2 + row as i32 * 2;
             let color = [theme::GREEN, theme::GOLD, theme::RED][row];
             put(buf, x, yy, &format!("vs {} bot", d.name()), bold(color));
-            let rate = if ds.played > 0 {
-                ds.wins as f32 / ds.played as f32
-            } else {
-                0.0
-            };
-            let avg = if ds.played > 0 {
-                ds.total_score as f32 / ds.played as f32
-            } else {
-                0.0
-            };
+            let rate = if ds.played > 0 { ds.wins as f32 / ds.played as f32 } else { 0.0 };
+            let avg = if ds.played > 0 { ds.total_score as f32 / ds.played as f32 } else { 0.0 };
             let vals = [
                 ds.played.to_string(),
                 ds.wins.to_string(),
@@ -79,26 +65,17 @@ impl StatsScreen {
         let (x, y) = (r2.x as i32 + 3, r2.y as i32 + 2);
         let left = [
             ("Level", p.level.to_string()),
-            (
-                "XP towards next level",
-                format!("{} / {}", p.xp, p.xp_needed()),
-            ),
+            ("XP towards next level", format!("{} / {}", p.xp, p.xp_needed())),
             ("Total XP earned", st.xp_earned.to_string()),
             ("Tokens now", p.tokens.to_string()),
-            (
-                "Tokens earned / spent",
-                format!("{} / {}", st.tokens_earned, st.tokens_spent),
-            ),
+            ("Tokens earned / spent", format!("{} / {}", st.tokens_earned, st.tokens_spent)),
             ("Games abandoned", st.abandoned.to_string()),
         ];
         let right = [
             ("Yahtzees rolled", st.yahtzees.to_string()),
             ("Left section bonuses", st.upper_bonuses.to_string()),
             ("Double XP bought", st.double_xp_bought.to_string()),
-            (
-                "+10 min bought / used",
-                format!("{} / {}", st.extra_time_bought, st.extra_time_used),
-            ),
+            ("+10 min bought / used", format!("{} / {}", st.extra_time_bought, st.extra_time_used)),
             ("5-minute waits taken", st.waits_taken.to_string()),
         ];
         for (i, (k, v)) in left.iter().enumerate() {

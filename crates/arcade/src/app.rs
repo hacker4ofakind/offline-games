@@ -485,11 +485,7 @@ fn render_modal<G: Game>(buf: &mut Buffer, canvas: Rect, modal: &Modal<G::Ask>, 
     let total = yes_w + no_s.chars().count() as i32 + 4;
     let bx = r.x as i32 + (r.width as i32 - total) / 2;
     let style = |on: bool| {
-        if on {
-            Style::new().fg(theme::MODAL_BG).bg(theme::GOLD).add_modifier(Modifier::BOLD)
-        } else {
-            fg(theme::DIM)
-        }
+        if on { Style::new().fg(theme::MODAL_BG).bg(theme::GOLD).add_modifier(Modifier::BOLD) } else { fg(theme::DIM) }
     };
     put(buf, bx, by, &yes_s, style(modal.yes));
     put(buf, bx + yes_w + 4, by, &no_s, style(!modal.yes));

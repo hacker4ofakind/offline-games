@@ -1,7 +1,7 @@
-use arcade::anim::{self, ease_out_back, mix, progress, pulse};
 use crate::app::{ModalKind, Nav, Services, render_status_strip, to_menu};
 use crate::profile::ShopItem;
 use crate::sound::sfx;
+use arcade::anim::{self, ease_out_back, mix, progress, pulse};
 use arcade::ui::{self, bigtext, bold, fg, hints, put, put_centered, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
@@ -17,12 +17,7 @@ pub struct ShopScreen {
 
 impl ShopScreen {
     pub fn new(s: &Services) -> Self {
-        ShopScreen {
-            selected: 0,
-            moved_at: s.now,
-            denied_at: None,
-            shown_tokens: s.save.profile.tokens as f32,
-        }
+        ShopScreen { selected: 0, moved_at: s.now, denied_at: None, shown_tokens: s.save.profile.tokens as f32 }
     }
 
     pub fn update(&mut self, s: &mut Services) -> Nav {
@@ -84,11 +79,7 @@ impl ShopScreen {
         for (i, item) in ShopItem::ALL.into_iter().enumerate() {
             let sel = i == self.selected;
             let affordable = s.save.profile.tokens >= item.cost();
-            let pop = if sel {
-                ease_out_back(progress(self.moved_at, now, 240))
-            } else {
-                0.0
-            };
+            let pop = if sel { ease_out_back(progress(self.moved_at, now, 240)) } else { 0.0 };
             let mut shake = 0;
             if sel && let Some(at) = self.denied_at {
                 let p = progress(at, now, 400);
@@ -102,18 +93,8 @@ impl ShopScreen {
                 card_w,
                 7,
             );
-            let border = if sel {
-                mix(theme::GOLD, theme::TEXT, 0.3 * pulse(t, 1.4))
-            } else {
-                theme::PANEL
-            };
-            ui::panel(
-                buf,
-                r,
-                border,
-                Some((item.name(), if sel { theme::GOLD } else { theme::DIM })),
-                None,
-            );
+            let border = if sel { mix(theme::GOLD, theme::TEXT, 0.3 * pulse(t, 1.4)) } else { theme::PANEL };
+            ui::panel(buf, r, border, Some((item.name(), if sel { theme::GOLD } else { theme::DIM })), None);
             let (x, y) = (r.x as i32 + 3, r.y as i32 + 1);
             let price = format!("{} tokens", item.cost());
             put(
@@ -140,38 +121,20 @@ impl ShopScreen {
             put(buf, x, ly, &line, fg(theme::TEXT));
             let status = match item {
                 ShopItem::DoubleXp => match s.save.profile.double_xp_progress(s.wall) {
-                    Some((e, total)) => (
-                        format!("Active: {} left", ui::fmt_mmss(total - e)),
-                        theme::GREEN,
-                    ),
+                    Some((e, total)) => (format!("Active: {} left", ui::fmt_mmss(total - e)), theme::GREEN),
                     None => ("Not active".into(), theme::DIM),
                 },
                 ShopItem::ExtraTime => {
                     let n = s.save.profile.extra_time_items;
-                    (
-                        format!("You own {n}"),
-                        if n > 0 { theme::GREEN } else { theme::DIM },
-                    )
+                    (format!("You own {n}"), if n > 0 { theme::GREEN } else { theme::DIM })
                 }
             };
             put(buf, x, r.bottom() as i32 - 2, &status.0, bold(status.1));
             if sel && !affordable {
                 let need = format!("Need {} more", item.cost() - s.save.profile.tokens);
-                put(
-                    buf,
-                    r.right() as i32 - 3 - need.len() as i32,
-                    r.bottom() as i32 - 2,
-                    &need,
-                    fg(theme::RED),
-                );
+                put(buf, r.right() as i32 - 3 - need.len() as i32, r.bottom() as i32 - 2, &need, fg(theme::RED));
             } else if sel {
-                put(
-                    buf,
-                    r.right() as i32 - 3 - 14,
-                    r.bottom() as i32 - 2,
-                    "ENTER to buy ▶",
-                    bold(theme::GOLD),
-                );
+                put(buf, r.right() as i32 - 3 - 14, r.bottom() as i32 - 2, "ENTER to buy ▶", bold(theme::GOLD));
             }
         }
         put_centered(
@@ -181,11 +144,6 @@ impl ShopScreen {
             "Tokens also buy a 4th roll during a match (T). Level up to earn more.",
             fg(theme::DIM),
         );
-        hints(
-            buf,
-            c,
-            c.y as i32 + 29,
-            &[("↑↓", "choose"), ("Enter", "buy"), ("Esc", "back")],
-        );
+        hints(buf, c, c.y as i32 + 29, &[("↑↓", "choose"), ("Enter", "buy"), ("Esc", "back")]);
     }
 }

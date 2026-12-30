@@ -14,12 +14,7 @@ pub enum Difficulty {
 }
 
 impl Difficulty {
-    pub const ALL: [Difficulty; 4] = [
-        Difficulty::Easy,
-        Difficulty::Medium,
-        Difficulty::Hard,
-        Difficulty::ExtraHard,
-    ];
+    pub const ALL: [Difficulty; 4] = [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard, Difficulty::ExtraHard];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -148,11 +143,7 @@ impl Match {
     }
 
     pub fn name(&self, p: u8) -> String {
-        if p == HUMAN {
-            "You".into()
-        } else {
-            BOT_NAMES[(p as usize - 1) % 3].into()
-        }
+        if p == HUMAN { "You".into() } else { BOT_NAMES[(p as usize - 1) % 3].into() }
     }
 
     pub fn push_log(&mut self, event: Event) {
@@ -165,8 +156,6 @@ impl Match {
     }
 
     pub fn bot_peaks(&self) -> Vec<i64> {
-        (1..self.game.players.len())
-            .map(|p| self.game.peak_nw[p].max(0))
-            .collect()
+        (1..self.game.players.len()).map(|p| self.game.peak_nw[p].max(0)).collect()
     }
 }

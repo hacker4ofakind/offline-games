@@ -42,11 +42,7 @@ pub fn decide(m: &Match, strategy: Option<&Strategy>) -> Option<BotAction> {
     Some(match action {
         BotAction::Reroll(h) if h.iter().all(|&x| x) || m.rolls_left() == 0 => {
             let dice = m.dice;
-            let best = m
-                .card(m.turn)
-                .open()
-                .max_by_key(|&c| score(c, &dice))
-                .expect("a turn always has an open box");
+            let best = m.card(m.turn).open().max_by_key(|&c| score(c, &dice)).expect("a turn always has an open box");
             BotAction::Score(best)
         }
         other => other,
@@ -70,28 +66,18 @@ fn plan(m: &Match, cat_value: impl Fn(usize, usize) -> f32) -> Plan {
     let open: Vec<usize> = card.open().map(Category::index).collect();
     let cur = t.roll_index(&m.dice);
 
-    let mut cats: Vec<(Category, f32)> = open
-        .iter()
-        .map(|&c| (Category::from_index(c), cat_value(cur, c)))
-        .collect();
+    let mut cats: Vec<(Category, f32)> = open.iter().map(|&c| (Category::from_index(c), cat_value(cur, c))).collect();
     cats.sort_by(|a, b| b.1.total_cmp(&a.1));
 
     let stop_keeper = t.roll_keeper[cur] as usize;
     let rolls_left = m.rolls_left();
     if rolls_left == 0 {
-        return Plan {
-            cats,
-            keeps: Vec::new(),
-            stop_keeper,
-        };
+        return Plan { cats, keeps: Vec::new(), stop_keeper };
     }
 
     let mut v = [0f32; NUM_ROLLS];
     for (r, slot) in v.iter_mut().enumerate() {
-        *slot = open
-            .iter()
-            .map(|&c| cat_value(r, c))
-            .fold(f32::NEG_INFINITY, f32::max);
+        *slot = open.iter().map(|&c| cat_value(r, c)).fold(f32::NEG_INFINITY, f32::max);
     }
     let mut k = [0f32; NUM_KEEPERS];
     t.keeper_values(&v, &mut k);
@@ -99,22 +85,14 @@ fn plan(m: &Match, cat_value: impl Fn(usize, usize) -> f32) -> Plan {
         t.best_keep(&k, &mut v);
         t.keeper_values(&v, &mut k);
     }
-    let mut keeps: Vec<(usize, f32)> = t.sub_keepers[cur]
-        .iter()
-        .map(|&s| (s as usize, k[s as usize]))
-        .collect();
+    let mut keeps: Vec<(usize, f32)> = t.sub_keepers[cur].iter().map(|&s| (s as usize, k[s as usize])).collect();
     // Best first; on (near) ties prefer stopping, then holding more dice.
     keeps.sort_by(|a, b| {
         let va = a.1 + if a.0 == stop_keeper { 1e-4 } else { 0.0 };
         let vb = b.1 + if b.0 == stop_keeper { 1e-4 } else { 0.0 };
-        vb.total_cmp(&va)
-            .then(t.keeper_size[b.0].cmp(&t.keeper_size[a.0]))
+        vb.total_cmp(&va).then(t.keeper_size[b.0].cmp(&t.keeper_size[a.0]))
     });
-    Plan {
-        cats,
-        keeps,
-        stop_keeper,
-    }
+    Plan { cats, keeps, stop_keeper }
 }
 
 fn act(m: &Match, plan: &Plan, keep_choice: usize, cat_choice: usize) -> BotAction {
@@ -126,11 +104,7 @@ fn act(m: &Match, plan: &Plan, keep_choice: usize, cat_choice: usize) -> BotActi
 
 /// Points + upper bonus earned by writing `s` into category `c`.
 fn with_bonus(upper: u32, c: usize, s: u32) -> u32 {
-    if c < 6 && upper < UPPER_BONUS_THRESHOLD && upper + s >= UPPER_BONUS_THRESHOLD {
-        s + UPPER_BONUS
-    } else {
-        s
-    }
+    if c < 6 && upper < UPPER_BONUS_THRESHOLD && upper + s >= UPPER_BONUS_THRESHOLD { s + UPPER_BONUS } else { s }
 }
 
 fn hard(m: &Match, strategy: &Strategy) -> BotAction {
@@ -166,9 +140,7 @@ fn hard(m: &Match, strategy: &Strategy) -> BotAction {
 
 /// Roughly what a decent player averages in each box. Medium compares scores
 /// against these instead of knowing the true long-term value.
-const PAR: [f32; 13] = [
-    2.1, 5.3, 8.6, 12.2, 15.7, 19.2, 21.7, 13.1, 22.6, 29.5, 32.7, 16.9, 22.0,
-];
+const PAR: [f32; 13] = [2.1, 5.3, 8.6, 12.2, 15.7, 19.2, 21.7, 13.1, 22.6, 29.5, 32.7, 16.9, 22.0];
 
 fn medium(m: &Match) -> BotAction {
     let card = m.card(m.turn);
@@ -184,17 +156,8 @@ fn medium(m: &Match) -> BotAction {
         v
     });
     let mut rng = rand::rng();
-    let keep = if plan.keeps.len() > 2 && rng.random_bool(0.2) {
-        rng.random_range(1..=2)
-    } else {
-        0
-    };
-    let cat =
-        if plan.cats.len() > 1 && plan.cats[0].1 - plan.cats[1].1 < 6.0 && rng.random_bool(0.12) {
-            1
-        } else {
-            0
-        };
+    let keep = if plan.keeps.len() > 2 && rng.random_bool(0.2) { rng.random_range(1..=2) } else { 0 };
+    let cat = if plan.cats.len() > 1 && plan.cats[0].1 - plan.cats[1].1 < 6.0 && rng.random_bool(0.12) { 1 } else { 0 };
     act(m, &plan, keep, cat)
 }
 
@@ -206,28 +169,17 @@ fn easy(m: &Match) -> BotAction {
     let raw = |c: Category| score(c, &dice);
 
     // Grab the obvious big ones immediately.
-    for c in [
-        Category::Yahtzee,
-        Category::BigStraight,
-        Category::House,
-        Category::SmallStraight,
-    ] {
+    for c in [Category::Yahtzee, Category::BigStraight, Category::House, Category::SmallStraight] {
         if open.contains(&c) && raw(c) > 0 {
             return BotAction::Score(c);
         }
     }
 
     let greedy = |rng: &mut rand::rngs::ThreadRng| {
-        let mut ranked: Vec<(Category, f32)> = open
-            .iter()
-            .map(|&c| (c, raw(c) as f32 + rng.random_range(0.0..3.0)))
-            .collect();
+        let mut ranked: Vec<(Category, f32)> =
+            open.iter().map(|&c| (c, raw(c) as f32 + rng.random_range(0.0..3.0))).collect();
         ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let pick = if ranked.len() > 2 && rng.random_bool(0.3) {
-            rng.random_range(0..3)
-        } else {
-            0
-        };
+        let pick = if ranked.len() > 2 && rng.random_bool(0.3) { rng.random_range(0..3) } else { 0 };
         ranked[pick].0
     };
 
@@ -237,14 +189,10 @@ fn easy(m: &Match) -> BotAction {
     }
 
     let counts = counts_of(&dice);
-    let (face, n) = (1..=6u8)
-        .map(|f| (f, counts[f as usize]))
-        .max_by_key(|&(f, n)| (n, f))
-        .unwrap();
+    let (face, n) = (1..=6u8).map(|f| (f, counts[f as usize])).max_by_key(|&(f, n)| (n, f)).unwrap();
 
     let mut held = [false; 5];
-    let straights_open =
-        open.contains(&Category::SmallStraight) || open.contains(&Category::BigStraight);
+    let straights_open = open.contains(&Category::SmallStraight) || open.contains(&Category::BigStraight);
     if n <= 2 && straights_open && rng.random_bool(0.5) {
         // Try for a straight: keep one of each face in the longest run.
         let mut best: Vec<u8> = Vec::new();
@@ -304,10 +252,7 @@ mod tests {
     }
 
     fn average(difficulty: Difficulty, strategy: Option<&Strategy>, games: u32) -> f64 {
-        (0..games)
-            .map(|_| play_solo(difficulty, strategy) as f64)
-            .sum::<f64>()
-            / games as f64
+        (0..games).map(|_| play_solo(difficulty, strategy) as f64).sum::<f64>() / games as f64
     }
 
     #[test]

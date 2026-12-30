@@ -16,7 +16,7 @@ pub mod trade;
 mod tests;
 
 use crate::config;
-use board::{Group, Kind, JAIL, RAILROADS, UTILITIES};
+use board::{Group, JAIL, Kind, RAILROADS, UTILITIES};
 use cards::{Deck, DeckKind, Effect};
 use rng::Rng;
 use serde::{Deserialize, Serialize};
@@ -187,7 +187,9 @@ pub enum Phase {
     /// Start of a turn (or an extra roll after doubles): manage, trade, roll,
     /// or get out of jail.
     PreRoll,
-    Buy { pos: u8 },
+    Buy {
+        pos: u8,
+    },
     Auction(Auction),
     /// The human may cancel this payment with a token.
     Pay(Payment),
@@ -259,43 +261,154 @@ pub struct TradeMemo {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Event {
-    TurnStart { player: u8 },
-    Dice { player: u8, a: u8, b: u8, why: DiceWhy },
-    Rerolled { player: u8 },
-    Move { player: u8, from: u8, to: u8, steps: i8, passed_go: bool },
-    Salary { player: u8, amount: i64 },
-    GoToJail { player: u8, from: u8, three_doubles: bool },
+    TurnStart {
+        player: u8,
+    },
+    Dice {
+        player: u8,
+        a: u8,
+        b: u8,
+        why: DiceWhy,
+    },
+    Rerolled {
+        player: u8,
+    },
+    Move {
+        player: u8,
+        from: u8,
+        to: u8,
+        steps: i8,
+        passed_go: bool,
+    },
+    Salary {
+        player: u8,
+        amount: i64,
+    },
+    GoToJail {
+        player: u8,
+        from: u8,
+        three_doubles: bool,
+    },
     /// Landed on a property from a doubles throw with the house rule on:
     /// no rent (owned) or no buying (unowned).
-    FreeLanding { player: u8, pos: u8, unowned: bool },
+    FreeLanding {
+        player: u8,
+        pos: u8,
+        unowned: bool,
+    },
     /// Landed on an unowned property the human may not buy yet ("last in
     /// line"); it stays with the bank. `waiting` is who must pass GO first.
-    LockedOut { player: u8, pos: u8, waiting: u8 },
-    LeftJail { player: u8, how: LeaveHow },
-    JailFail { player: u8, attempt: u8 },
-    Card { player: u8, deck: DeckKind, card: u8 },
-    Bought { player: u8, pos: u8, price: i64 },
-    Declined { player: u8, pos: u8 },
-    Paid { from: u8, to: Payee, amount: i64, kind: PayKind, pos: u8 },
-    Collected { player: u8, amount: i64, why: CollectWhy },
-    Skipped { player: u8, amount: i64, kind: PayKind },
-    Built { player: u8, pos: u8, level: u8 },
-    Sold { player: u8, pos: u8, level: u8, refund: i64 },
-    Mortgaged { player: u8, pos: u8, amount: i64 },
-    Unmortgaged { player: u8, pos: u8, cost: i64 },
-    AuctionStart { pos: u8 },
-    Bid { player: u8, amount: i64 },
-    AuctionPass { player: u8 },
-    AuctionEnd { pos: u8, winner: Option<u8>, amount: i64 },
-    TradeProposed { trade: Trade, depth: u8 },
-    TradeDone { trade: Trade, forced: bool },
-    TradeRejected { trade: Trade },
-    SetCompleted { player: u8, group: Group },
-    InDebt { player: u8, amount: i64 },
-    Bankrupt { player: u8, creditor: Payee },
-    GameOver { winner: Option<u8> },
+    LockedOut {
+        player: u8,
+        pos: u8,
+        waiting: u8,
+    },
+    LeftJail {
+        player: u8,
+        how: LeaveHow,
+    },
+    JailFail {
+        player: u8,
+        attempt: u8,
+    },
+    Card {
+        player: u8,
+        deck: DeckKind,
+        card: u8,
+    },
+    Bought {
+        player: u8,
+        pos: u8,
+        price: i64,
+    },
+    Declined {
+        player: u8,
+        pos: u8,
+    },
+    Paid {
+        from: u8,
+        to: Payee,
+        amount: i64,
+        kind: PayKind,
+        pos: u8,
+    },
+    Collected {
+        player: u8,
+        amount: i64,
+        why: CollectWhy,
+    },
+    Skipped {
+        player: u8,
+        amount: i64,
+        kind: PayKind,
+    },
+    Built {
+        player: u8,
+        pos: u8,
+        level: u8,
+    },
+    Sold {
+        player: u8,
+        pos: u8,
+        level: u8,
+        refund: i64,
+    },
+    Mortgaged {
+        player: u8,
+        pos: u8,
+        amount: i64,
+    },
+    Unmortgaged {
+        player: u8,
+        pos: u8,
+        cost: i64,
+    },
+    AuctionStart {
+        pos: u8,
+    },
+    Bid {
+        player: u8,
+        amount: i64,
+    },
+    AuctionPass {
+        player: u8,
+    },
+    AuctionEnd {
+        pos: u8,
+        winner: Option<u8>,
+        amount: i64,
+    },
+    TradeProposed {
+        trade: Trade,
+        depth: u8,
+    },
+    TradeDone {
+        trade: Trade,
+        forced: bool,
+    },
+    TradeRejected {
+        trade: Trade,
+    },
+    SetCompleted {
+        player: u8,
+        group: Group,
+    },
+    InDebt {
+        player: u8,
+        amount: i64,
+    },
+    Bankrupt {
+        player: u8,
+        creditor: Payee,
+    },
+    GameOver {
+        winner: Option<u8>,
+    },
     /// A bot's mood towards you got worse (shown only as its remark).
-    Mood { player: u8, mood: grudge::Mood },
+    Mood {
+        player: u8,
+        mood: grudge::Mood,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -411,11 +524,7 @@ fn rolloff(rng: &mut Rng, group: Vec<u8>, rounds: &mut Vec<Vec<(u8, u8, u8)>>) -
     let mut i = 0;
     while i < rolls.len() {
         let total = rolls[i].1 + rolls[i].2;
-        let tied: Vec<u8> = rolls[i..]
-            .iter()
-            .take_while(|r| r.1 + r.2 == total)
-            .map(|r| r.0)
-            .collect();
+        let tied: Vec<u8> = rolls[i..].iter().take_while(|r| r.1 + r.2 == total).map(|r| r.0).collect();
         i += tied.len();
         order.extend(rolloff(rng, tied, rounds));
     }
@@ -542,10 +651,7 @@ impl Game {
     pub fn can_propose(&self, who: u8) -> bool {
         self.pending_trade.is_none()
             && self.actor() == Some(who)
-            && matches!(
-                self.phase,
-                Phase::PreRoll | Phase::PostRoll | Phase::Auction(_) | Phase::Debt(_)
-            )
+            && matches!(self.phase, Phase::PreRoll | Phase::PostRoll | Phase::Auction(_) | Phase::Debt(_))
     }
 
     /// Mid-auction or in debt: bots count offers made now separately from
@@ -563,18 +669,13 @@ impl Game {
     }
 
     fn enter_debt(&mut self, p: Payment) {
-        self.emit(Event::InDebt {
-            player: p.from,
-            amount: p.amount,
-        });
+        self.emit(Event::InDebt { player: p.from, amount: p.amount });
         self.reset_crisis_trades();
         self.phase = Phase::Debt(p);
     }
 
     pub fn owns_group(&self, who: u8, g: Group) -> bool {
-        g.members()
-            .iter()
-            .all(|&m| self.props[m as usize].owner == Some(who))
+        g.members().iter().all(|&m| self.props[m as usize].owner == Some(who))
     }
 
     pub fn group_has_buildings(&self, g: Group) -> bool {
@@ -582,10 +683,7 @@ impl Game {
     }
 
     pub fn owned_in_group(&self, who: u8, g: Group) -> usize {
-        g.members()
-            .iter()
-            .filter(|&&m| self.props[m as usize].owner == Some(who))
-            .count()
+        g.members().iter().filter(|&&m| self.props[m as usize].owner == Some(who)).count()
     }
 
     /// Every complete group and its owner.
@@ -686,10 +784,7 @@ impl Game {
         !self.tokens.wait_used
             && self.tokens.tokens == 0
             && self.tokens.used_turn != Some(self.turn_no)
-            && self
-                .tokens
-                .ran_out_at
-                .is_some_and(|n| n + 1 == self.human_turns)
+            && self.tokens.ran_out_at.is_some_and(|n| n + 1 == self.human_turns)
     }
 
     fn prompt_human(&self, p: u8) -> bool {
@@ -819,11 +914,7 @@ impl Game {
         prop.houses += 1;
         let level = prop.houses;
         self.players[who as usize].cash -= board::house_cost(pos);
-        self.emit(Event::Built {
-            player: who,
-            pos,
-            level,
-        });
+        self.emit(Event::Built { player: who, pos, level });
         Ok(())
     }
 
@@ -844,12 +935,7 @@ impl Game {
         };
         self.props[pos as usize].houses = new_level;
         self.players[who as usize].cash += refund;
-        self.emit(Event::Sold {
-            player: who,
-            pos,
-            level: new_level,
-            refund,
-        });
+        self.emit(Event::Sold { player: who, pos, level: new_level, refund });
         Ok(())
     }
 
@@ -858,11 +944,7 @@ impl Game {
         self.props[pos as usize].mortgaged = true;
         let amount = board::mortgage_value(pos);
         self.players[who as usize].cash += amount;
-        self.emit(Event::Mortgaged {
-            player: who,
-            pos,
-            amount,
-        });
+        self.emit(Event::Mortgaged { player: who, pos, amount });
         Ok(())
     }
 
@@ -871,11 +953,7 @@ impl Game {
         self.props[pos as usize].mortgaged = false;
         let cost = board::unmortgage_cost(pos);
         self.players[who as usize].cash -= cost;
-        self.emit(Event::Unmortgaged {
-            player: who,
-            pos,
-            cost,
-        });
+        self.emit(Event::Unmortgaged { player: who, pos, cost });
         Ok(())
     }
 
@@ -883,24 +961,15 @@ impl Game {
     /// properties first, then whole idle sets, and only then sell buildings
     /// (cheapest houses first).
     pub fn liquidation_step(&self, p: u8) -> Option<Action> {
-        let owned: Vec<u8> = board::ownables()
-            .filter(|&pos| self.props[pos as usize].owner == Some(p))
-            .collect();
+        let owned: Vec<u8> = board::ownables().filter(|&pos| self.props[pos as usize].owner == Some(p)).collect();
         let mortgageable = |pos: &&u8| self.can_mortgage(p, **pos).is_ok();
         let in_set = |pos: u8| self.owns_group(p, board::space(pos).group.unwrap());
-        if let Some(&pos) = owned
-            .iter()
-            .filter(mortgageable)
-            .filter(|&&pos| !in_set(pos))
-            .min_by_key(|&&pos| board::price(pos))
+        if let Some(&pos) =
+            owned.iter().filter(mortgageable).filter(|&&pos| !in_set(pos)).min_by_key(|&&pos| board::price(pos))
         {
             return Some(Action::Mortgage(pos));
         }
-        if let Some(&pos) = owned
-            .iter()
-            .filter(mortgageable)
-            .min_by_key(|&&pos| board::price(pos))
-        {
+        if let Some(&pos) = owned.iter().filter(mortgageable).min_by_key(|&&pos| board::price(pos)) {
             return Some(Action::Mortgage(pos));
         }
         owned
@@ -1028,11 +1097,7 @@ impl Game {
                 let before = self.monopolies();
                 self.players[w].cash -= price;
                 self.props[pos as usize].owner = Some(who);
-                self.emit(Event::Bought {
-                    player: who,
-                    pos,
-                    price,
-                });
+                self.emit(Event::Bought { player: who, pos, price });
                 self.announce_new_sets(&before);
                 self.resume();
             }
@@ -1054,10 +1119,7 @@ impl Game {
                 a.high = amount;
                 a.leader = Some(who);
                 a.turn = (a.turn + 1) % a.bidders.len();
-                self.emit(Event::Bid {
-                    player: who,
-                    amount,
-                });
+                self.emit(Event::Bid { player: who, amount });
                 self.continue_auction(a);
             }
             (Phase::Auction(mut a), Action::Pass) => {
@@ -1083,11 +1145,7 @@ impl Game {
                 }
                 self.spend_token();
                 self.queue.pop_front();
-                self.emit(Event::Skipped {
-                    player: who,
-                    amount: p.amount,
-                    kind: p.kind,
-                });
+                self.emit(Event::Skipped { player: who, amount: p.amount, kind: p.kind });
                 if let Payee::Player(owner) = p.to {
                     match p.kind {
                         PayKind::Rent if p.amount >= config::GRUDGE_RENT_FROM => {
@@ -1199,12 +1257,7 @@ impl Game {
         if why != DiceWhy::Utility {
             self.dice = (a, b);
         }
-        self.emit(Event::Dice {
-            player: p,
-            a,
-            b,
-            why,
-        });
+        self.emit(Event::Dice { player: p, a, b, why });
         (a, b)
     }
 
@@ -1264,19 +1317,9 @@ impl Game {
         let to = (from + steps) % 40;
         let passed_go = from as u16 + steps as u16 >= 40;
         self.players[w].pos = to;
-        self.emit(Event::Move {
-            player: p,
-            from,
-            to,
-            steps: steps as i8,
-            passed_go,
-        });
+        self.emit(Event::Move { player: p, from, to, steps: steps as i8, passed_go });
         if passed_go {
-            let amount = if to == 0 && self.rules.go_bonus {
-                config::GO_LANDING_SALARY
-            } else {
-                config::GO_SALARY
-            };
+            let amount = if to == 0 && self.rules.go_bonus { config::GO_LANDING_SALARY } else { config::GO_SALARY };
             self.players[w].cash += amount;
             if self.passed_go.len() < self.players.len() {
                 self.passed_go.resize(self.players.len(), false);
@@ -1305,11 +1348,7 @@ impl Game {
         pl.jail_attempts = 0;
         self.doubles = 0;
         self.doubles_total = 0;
-        self.emit(Event::GoToJail {
-            player: p,
-            from,
-            three_doubles,
-        });
+        self.emit(Event::GoToJail { player: p, from, three_doubles });
         self.after = After::PostRoll;
         self.resume();
     }
@@ -1373,11 +1412,7 @@ impl Game {
                 if self.rules.free_parking && self.pot > 0 {
                     let amount = std::mem::take(&mut self.pot);
                     self.players[p as usize].cash += amount;
-                    self.emit(Event::Collected {
-                        player: p,
-                        amount,
-                        why: CollectWhy::Pot,
-                    });
+                    self.emit(Event::Collected { player: p, amount, why: CollectWhy::Pot });
                 }
                 self.resume();
             }
@@ -1387,37 +1422,19 @@ impl Game {
 
     fn draw(&mut self, p: u8, kind: DeckKind) {
         let card = self.deck(kind).draw();
-        self.emit(Event::Card {
-            player: p,
-            deck: kind,
-            card,
-        });
+        self.emit(Event::Card { player: p, deck: kind, card });
         let pos = self.players[p as usize].pos;
         match cards::effect(kind, card) {
             Effect::AdvanceTo(t) => self.advance_to(p, t, LandMode::Normal),
-            Effect::NearestRailroad => {
-                self.advance_to(p, board::nearest(pos, &RAILROADS), LandMode::CardRailroad)
-            }
-            Effect::NearestUtility => {
-                self.advance_to(p, board::nearest(pos, &UTILITIES), LandMode::CardUtility)
-            }
+            Effect::NearestRailroad => self.advance_to(p, board::nearest(pos, &RAILROADS), LandMode::CardRailroad),
+            Effect::NearestUtility => self.advance_to(p, board::nearest(pos, &UTILITIES), LandMode::CardUtility),
             Effect::Collect(n) => {
                 self.players[p as usize].cash += n;
-                self.emit(Event::Collected {
-                    player: p,
-                    amount: n,
-                    why: CollectWhy::Card,
-                });
+                self.emit(Event::Collected { player: p, amount: n, why: CollectWhy::Card });
                 self.resume();
             }
             Effect::Pay(n) => {
-                self.queue.push_back(Payment {
-                    from: p,
-                    to: Payee::Bank,
-                    amount: n,
-                    kind: PayKind::Card,
-                    pos,
-                });
+                self.queue.push_back(Payment { from: p, to: Payee::Bank, amount: n, kind: PayKind::Card, pos });
                 self.resume();
             }
             Effect::JailFree => {
@@ -1427,13 +1444,7 @@ impl Game {
             Effect::Back3 => {
                 let to = (pos + 37) % 40;
                 self.players[p as usize].pos = to;
-                self.emit(Event::Move {
-                    player: p,
-                    from: pos,
-                    to,
-                    steps: -3,
-                    passed_go: false,
-                });
+                self.emit(Event::Move { player: p, from: pos, to, steps: -3, passed_go: false });
                 self.land(p, to, LandMode::Normal);
             }
             Effect::GoToJail => self.send_to_jail(p, false),
@@ -1448,13 +1459,7 @@ impl Game {
                     })
                     .sum();
                 if amount > 0 {
-                    self.queue.push_back(Payment {
-                        from: p,
-                        to: Payee::Bank,
-                        amount,
-                        kind: PayKind::Card,
-                        pos,
-                    });
+                    self.queue.push_back(Payment { from: p, to: Payee::Bank, amount, kind: PayKind::Card, pos });
                 }
                 self.resume();
             }
@@ -1505,8 +1510,7 @@ impl Game {
     /// True if it stopped at a decision (a token prompt or a debt).
     fn process_payments(&mut self) -> bool {
         while let Some(p) = self.queue.front().cloned() {
-            let payee_out =
-                matches!(p.to, Payee::Player(t) if self.players[t as usize].bankrupt);
+            let payee_out = matches!(p.to, Payee::Player(t) if self.players[t as usize].bankrupt);
             if self.players[p.from as usize].bankrupt || payee_out || p.amount <= 0 {
                 self.queue.pop_front();
                 continue;
@@ -1536,13 +1540,7 @@ impl Game {
                 }
             }
         }
-        self.emit(Event::Paid {
-            from: p.from,
-            to: p.to,
-            amount: p.amount,
-            kind: p.kind,
-            pos: p.pos,
-        });
+        self.emit(Event::Paid { from: p.from, to: p.to, amount: p.amount, kind: p.kind, pos: p.pos });
     }
 
     fn start_auction(&mut self, pos: u8) {
@@ -1553,13 +1551,7 @@ impl Game {
             .collect();
         self.emit(Event::AuctionStart { pos });
         self.reset_crisis_trades();
-        self.continue_auction(Auction {
-            pos,
-            high: 0,
-            leader: None,
-            bidders,
-            turn: 0,
-        });
+        self.continue_auction(Auction { pos, high: 0, leader: None, bidders, turn: 0 });
     }
 
     fn continue_auction(&mut self, a: Auction) {
@@ -1573,26 +1565,14 @@ impl Game {
             let before = self.monopolies();
             self.players[w as usize].cash -= a.high;
             self.props[a.pos as usize].owner = Some(w);
-            self.emit(Event::AuctionEnd {
-                pos: a.pos,
-                winner,
-                amount: a.high,
-            });
+            self.emit(Event::AuctionEnd { pos: a.pos, winner, amount: a.high });
             if let Some(lander) = self.auction_payee(w) {
                 self.players[lander as usize].cash += a.high;
-                self.emit(Event::Collected {
-                    player: lander,
-                    amount: a.high,
-                    why: CollectWhy::Auction,
-                });
+                self.emit(Event::Collected { player: lander, amount: a.high, why: CollectWhy::Auction });
             }
             self.announce_new_sets(&before);
         } else {
-            self.emit(Event::AuctionEnd {
-                pos: a.pos,
-                winner: None,
-                amount: 0,
-            });
+            self.emit(Event::AuctionEnd { pos: a.pos, winner: None, amount: 0 });
         }
         self.phase = Phase::PostRoll;
         self.resume();
@@ -1602,8 +1582,7 @@ impl Game {
     /// the player who landed there, unless they won it themselves.
     pub fn auction_payee(&self, winner: u8) -> Option<u8> {
         let lander = self.current();
-        (self.rules.auction_to_lander && lander != winner && !self.players[lander as usize].bankrupt)
-            .then_some(lander)
+        (self.rules.auction_to_lander && lander != winner && !self.players[lander as usize].bankrupt).then_some(lander)
     }
 
     // ---- trades ------------------------------------------------------------------
@@ -1663,10 +1642,7 @@ impl Game {
             self.emit(Event::TradeDone { trade: t, forced: true });
             return Ok(());
         }
-        self.emit(Event::TradeProposed {
-            trade: t.clone(),
-            depth: 0,
-        });
+        self.emit(Event::TradeProposed { trade: t.clone(), depth: 0 });
         self.pending_trade = Some(TradeOffer { trade: t, depth: 0 });
         Ok(())
     }
@@ -1706,14 +1682,8 @@ impl Game {
                 }
                 t.validate(self)?;
                 self.remember_rejection(&offer.trade);
-                self.emit(Event::TradeProposed {
-                    trade: t.clone(),
-                    depth: offer.depth + 1,
-                });
-                self.pending_trade = Some(TradeOffer {
-                    trade: t,
-                    depth: offer.depth + 1,
-                });
+                self.emit(Event::TradeProposed { trade: t.clone(), depth: offer.depth + 1 });
+                self.pending_trade = Some(TradeOffer { trade: t, depth: offer.depth + 1 });
                 Ok(())
             }
             _ => Err("answer the trade offer first"),
@@ -1721,12 +1691,7 @@ impl Game {
     }
 
     fn remember_rejection(&mut self, t: &Trade) {
-        self.trade_memory.push(TradeMemo {
-            from: t.from,
-            to: t.to,
-            key: Self::trade_key(t),
-            turn: self.turn_no,
-        });
+        self.trade_memory.push(TradeMemo { from: t.from, to: t.to, key: Self::trade_key(t), turn: self.turn_no });
         if self.trade_memory.len() > 64 {
             self.trade_memory.remove(0);
         }
@@ -1785,19 +1750,11 @@ impl Game {
                 }
             }
         }
-        if self
-            .pending_trade
-            .as_ref()
-            .is_some_and(|o| o.trade.from == d || o.trade.to == d)
-        {
+        if self.pending_trade.as_ref().is_some_and(|o| o.trade.from == d || o.trade.to == d) {
             self.pending_trade = None;
         }
-        self.queue
-            .retain(|p| p.from != d && p.to != Payee::Player(d));
-        self.emit(Event::Bankrupt {
-            player: d,
-            creditor,
-        });
+        self.queue.retain(|p| p.from != d && p.to != Payee::Player(d));
+        self.emit(Event::Bankrupt { player: d, creditor });
         if let Payee::Player(c) = creditor {
             if interest > 0 {
                 self.force_pay(c, interest);
@@ -1817,13 +1774,7 @@ impl Game {
         }
         let pay = amount.min(self.players[c as usize].cash);
         self.players[c as usize].cash -= pay;
-        self.emit(Event::Paid {
-            from: c,
-            to: Payee::Bank,
-            amount: pay,
-            kind: PayKind::Interest,
-            pos: 0,
-        });
+        self.emit(Event::Paid { from: c, to: Payee::Bank, amount: pay, kind: PayKind::Interest, pos: 0 });
     }
 
     fn after_bankruptcy(&mut self, d: u8) {
@@ -1841,16 +1792,13 @@ impl Game {
 
     fn check_game_over(&mut self) -> bool {
         let alive: Vec<u8> = self.alive().collect();
-        let human_out = self.ends_with_human
-            && self.players.iter().any(|p| p.bot.is_none() && p.bankrupt);
+        let human_out = self.ends_with_human && self.players.iter().any(|p| p.bot.is_none() && p.bankrupt);
         if human_out || alive.len() <= 1 {
             self.winner = if human_out { None } else { alive.first().copied() };
             self.phase = Phase::GameOver;
             self.pending_trade = None;
             self.queue.clear();
-            self.emit(Event::GameOver {
-                winner: self.winner,
-            });
+            self.emit(Event::GameOver { winner: self.winner });
             return true;
         }
         false

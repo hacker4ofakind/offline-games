@@ -3,8 +3,8 @@
 include!(concat!(env!("OUT_DIR"), "/embedded_sounds.rs"));
 
 pub mod sfx {
-    pub use arcade::sfx::*;
     use arcade::Sfx;
+    pub use arcade::sfx::*;
     /// Points written into a box.
     pub const SCORE: Sfx = Sfx("score");
     /// Five of a kind.

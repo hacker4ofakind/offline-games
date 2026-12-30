@@ -1,12 +1,12 @@
 //! The auction: bidders, the current bid, and your bid box.
 
-use arcade::anim::{mix, pulse};
 use crate::app::Services;
 use crate::game::{Action, Auction, HUMAN};
 use crate::match_state::Match;
 use crate::ui::board::{piece, seat_name};
 use crate::ui::deed::{DEED_H, DEED_W, draw_deed};
 use crate::ui::{bold, fg, put, theme};
+use arcade::anim::{mix, pulse};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;

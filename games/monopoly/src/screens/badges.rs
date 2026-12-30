@@ -3,12 +3,12 @@
 //! career badge is one emblem that takes the name and colour of its highest
 //! tier.
 
-use arcade::anim::{ease_in_out, elapsed_ms, mix, progress, pulse};
 use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::badges::{Badge, Section};
 use crate::profile::Profile;
 use crate::sound::sfx;
 use crate::ui::{self, bold, fg, hints, put, put_centered, theme};
+use arcade::anim::{ease_in_out, elapsed_ms, mix, progress, pulse};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -52,7 +52,13 @@ pub fn draw_emblem(buf: &mut Buffer, x: i32, y: i32, b: Badge, look: Look) {
     put(buf, ex + 2, y + 1, icon, bold(color));
     let name = ui::clip(b.name(), CELL_W as usize);
     let nx = x + (CELL_W - name.chars().count() as i32) / 2;
-    let style = if look.glow > 0.0 { bold(theme::TEXT) } else if look.have { fg(theme::TEXT) } else { fg(theme::DIM) };
+    let style = if look.glow > 0.0 {
+        bold(theme::TEXT)
+    } else if look.have {
+        fg(theme::TEXT)
+    } else {
+        fg(theme::DIM)
+    };
     put(buf, nx, y + 3, &name, style);
 }
 

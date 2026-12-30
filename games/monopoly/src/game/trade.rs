@@ -1,7 +1,7 @@
 //! Trades: any mix of properties, cash and Get Out of Jail Free cards.
 
 use super::board;
-use super::{Game, Payee, PayKind, Phase};
+use super::{Game, PayKind, Payee, Phase};
 use crate::config;
 use serde::{Deserialize, Serialize};
 
@@ -28,11 +28,7 @@ pub struct TradeOffer {
 
 impl Trade {
     pub fn new(from: u8, to: u8) -> Trade {
-        Trade {
-            from,
-            to,
-            ..Default::default()
-        }
+        Trade { from, to, ..Default::default() }
     }
 
     /// The same deal seen from the other side.
@@ -73,18 +69,13 @@ impl Trade {
 
     /// Whether a Forced Trade may push this through.
     pub fn forced_allowed(&self) -> bool {
-        self.face_received() as f64 <= self.face_given() as f64 * config::FORCED_TRADE_MAX_RATIO
-            && !self.is_empty()
+        self.face_received() as f64 <= self.face_given() as f64 * config::FORCED_TRADE_MAX_RATIO && !self.is_empty()
     }
 
     /// Mortgage interest each side pays on mortgaged properties it receives.
     pub fn fees(&self, g: &Game) -> (i64, i64) {
         let fee = |props: &[u8]| -> i64 {
-            props
-                .iter()
-                .filter(|&&p| g.props[p as usize].mortgaged)
-                .map(|&p| board::mortgage_interest(p))
-                .sum()
+            props.iter().filter(|&&p| g.props[p as usize].mortgaged).map(|&p| board::mortgage_interest(p)).sum()
         };
         (fee(&self.get), fee(&self.give))
     }

@@ -1,11 +1,11 @@
 //! Global settings: board, bot speed, sound.
 
-use arcade::anim::{mix, pulse};
 use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::game::board::BoardKind;
 use crate::save::BotSpeed;
 use crate::sound::sfx;
 use crate::ui::{self, bold, fg, group_color, hints, put, put_centered, theme};
+use arcade::anim::{mix, pulse};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -76,7 +76,11 @@ impl SettingsScreen {
         let vol = format!("{}%", (st.audio.volume * 100.0).round());
         let rows: [(&str, String, &str); ROWS] = [
             ("Board", st.board.title().to_string(), "Names and currency only: prices and rules are the same."),
-            ("Bot speed", st.bot_speed.name().to_string(), "How fast bots animate. Any key fast-forwards a bot's turn."),
+            (
+                "Bot speed",
+                st.bot_speed.name().to_string(),
+                "How fast bots animate. Any key fast-forwards a bot's turn.",
+            ),
             (
                 "Grudges",
                 if st.grudges { "on".into() } else { "off".into() },
@@ -111,7 +115,13 @@ impl SettingsScreen {
         }
         put(buf, x + 52, py + 1, &ui::clip(&format!("Transport: {}", b.name(5)), 38), fg(theme::DIM));
         put(buf, x + 52, py + 2, &format!("Currency: {}", b.currency()), fg(theme::DIM));
-        put_centered(buf, c, r.bottom() as i32 + 1, "Settings apply everywhere, including a saved match.", fg(theme::FAINT));
+        put_centered(
+            buf,
+            c,
+            r.bottom() as i32 + 1,
+            "Settings apply everywhere, including a saved match.",
+            fg(theme::FAINT),
+        );
         hints(buf, c, c.bottom() as i32 - 2, &[("↑↓", "choose"), ("←→", "change"), ("Esc", "back")]);
     }
 }

@@ -18,7 +18,11 @@ pub enum Variant {
     Base,
     Trade(Trade),
     /// The auctioned property goes to `who` for `price`.
-    Award { pos: u8, who: u8, price: i64 },
+    Award {
+        pos: u8,
+        who: u8,
+        price: i64,
+    },
 }
 
 /// Mean outcome (win = 1, net-worth based share at the horizon) for `me`
@@ -28,10 +32,7 @@ pub fn evaluate(g: &Game, me: u8, variants: &[Variant], rollouts: usize, seed: u
         .into_par_iter()
         .map(|i| {
             let s = seed.wrapping_add(i.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-            variants
-                .iter()
-                .map(|v| run_one(g, me, v, s))
-                .collect::<Vec<f64>>()
+            variants.iter().map(|v| run_one(g, me, v, s)).collect::<Vec<f64>>()
         })
         .reduce(
             || vec![0.0; variants.len()],

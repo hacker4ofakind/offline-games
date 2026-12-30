@@ -85,7 +85,11 @@ pub fn screen_svg(play: &mut dyn Play, (w, h): (u16, u16)) -> String {
                         _ => ch.to_string(),
                     };
                     let (tx, ty) = (px + CW / 2.0, py + CH * 0.76);
-                    writeln!(out, "<text x=\"{tx}\" y=\"{ty}\" text-anchor=\"middle\" fill=\"{fill}\"{weight}>{text}</text>").unwrap();
+                    writeln!(
+                        out,
+                        "<text x=\"{tx}\" y=\"{ty}\" text-anchor=\"middle\" fill=\"{fill}\"{weight}>{text}</text>"
+                    )
+                    .unwrap();
                 }
             }
         }

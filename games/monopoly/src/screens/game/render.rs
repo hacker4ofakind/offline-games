@@ -2,7 +2,6 @@
 //! the event log on the right; dice, cards and offers in the board's middle.
 
 use super::{GameScreen, Mode, auction, log};
-use arcade::anim::{self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse};
 use crate::app::{Services, render_status_strip};
 use crate::config;
 use crate::game::board;
@@ -11,8 +10,9 @@ use crate::game::{Event, HUMAN, Phase};
 use crate::match_state::Match;
 use crate::ui::board::{BoardDraw, BoardLayout, draw_board, piece, seat_name};
 use crate::ui::deed::{DEED_H, DEED_W, draw_deed};
-use arcade::ui::dice::{DIE_W, DieLook, draw_die};
 use crate::ui::{self, bigtext, bold, clip, fg, group_color, put, put_centered, put_right, theme};
+use arcade::anim::{self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse};
+use arcade::ui::dice::{DIE_W, DieLook, draw_die};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -27,11 +27,7 @@ impl GameScreen {
         let Some(m) = s.save.current_match.as_ref() else {
             return;
         };
-        let title = format!(
-            "{}  ·  round {}",
-            m.difficulty.name(),
-            m.game.human_turns.max(1)
-        );
+        let title = format!("{}  ·  round {}", m.difficulty.name(), m.game.human_turns.max(1));
         render_status_strip(buf, c, c.y as i32, s, &title);
         let pw = panel_width(c);
         // Row 1 stays free for toasts, as on every screen.
@@ -111,9 +107,7 @@ impl GameScreen {
             skin: s.save.profile.skin,
             positions,
             highlight: self.highlight(m, s),
-            go_flash: self
-                .go_flash_at
-                .map_or(0.0, |at| 1.0 - progress(at, now, config::GO_FLASH_MS)),
+            go_flash: self.go_flash_at.map_or(0.0, |at| 1.0 - progress(at, now, config::GO_FLASH_MS)),
             sweep,
             built,
             razed,
@@ -145,10 +139,7 @@ impl GameScreen {
         let (x1, y1) = l.jail_slot();
         let at = |q: f32| -> (i32, i32) {
             let k = ease_in_out(q.clamp(0.0, 1.0));
-            (
-                (x0 as f32 + (x1 - x0) as f32 * k).round() as i32,
-                (y0 as f32 + (y1 - y0) as f32 * k).round() as i32,
-            )
+            ((x0 as f32 + (x1 - x0) as f32 * k).round() as i32, (y0 as f32 + (y1 - y0) as f32 * k).round() as i32)
         };
         let (glyph, color) = piece(player, s.save.profile.skin);
         // A short hover before take-off, then the flight.
@@ -276,10 +267,7 @@ impl GameScreen {
         // Bottom lines: message, bank and pot.
         self.render_message(buf, r, m, s);
         let b = s.save.settings.board;
-        let mut info = format!(
-            "Bank: {} houses · {} hotels",
-            self.view.houses, self.view.hotels
-        );
+        let mut info = format!("Bank: {} houses · {} hotels", self.view.houses, self.view.hotels);
         if g.rules.free_parking {
             info.push_str(&format!("   ·   Free Parking pot {}", b.money(self.view.pot)));
         }
@@ -371,7 +359,8 @@ impl GameScreen {
                     draw_die(buf, dx + i as i32 * (DIE_W + gap), dy + bob, look);
                 }
                 if !tumbling {
-                    let total = format!("{} + {} = {}{}", d.a, d.b, d.a + d.b, if d.a == d.b { "   doubles!" } else { "" });
+                    let total =
+                        format!("{} + {} = {}{}", d.a, d.b, d.a + d.b, if d.a == d.b { "   doubles!" } else { "" });
                     put_centered(buf, area, dy + 6, &total, bold(theme::TEXT).bg(theme::CENTER_BG));
                 } else {
                     put_centered(buf, area, dy + 6, "rolling ...", fg(theme::DIM).bg(theme::CENTER_BG));
@@ -379,7 +368,12 @@ impl GameScreen {
             }
             None => {
                 for i in 0..2 {
-                    ui::dice::draw_empty(buf, dx + i * (DIE_W + gap), dy, mix(theme::FAINT, theme::DIM, pulse(t + i as f32, 2.4) * 0.6));
+                    ui::dice::draw_empty(
+                        buf,
+                        dx + i * (DIE_W + gap),
+                        dy,
+                        mix(theme::FAINT, theme::DIM, pulse(t + i as f32, 2.4) * 0.6),
+                    );
                 }
             }
         }
@@ -501,7 +495,13 @@ impl GameScreen {
                 draw_die(buf, bx + 14 + k as i32 * (DIE_W + 2), y, look);
             }
             if !tumbling {
-                put(buf, bx + 14 + 2 * DIE_W + 4, y + 2, &format!("= {}", a + b), bold(theme::TEXT).bg(theme::CENTER_BG));
+                put(
+                    buf,
+                    bx + 14 + 2 * DIE_W + 4,
+                    y + 2,
+                    &format!("= {}", a + b),
+                    bold(theme::TEXT).bg(theme::CENTER_BG),
+                );
             }
         }
         if done {
@@ -554,7 +554,13 @@ impl GameScreen {
             put_centered(buf, r, y + 6, &line, bold(theme::TEXT).bg(theme::MODAL_BG));
         } else if !won && let Some(w) = g.winner {
             let (glyph, color) = piece(w, s.save.profile.skin);
-            put_centered(buf, r, y + 6, &format!("{glyph} {} wins the match", seat_name(w)), bold(color).bg(theme::MODAL_BG));
+            put_centered(
+                buf,
+                r,
+                y + 6,
+                &format!("{glyph} {} wins the match", seat_name(w)),
+                bold(color).bg(theme::MODAL_BG),
+            );
         }
     }
 
@@ -608,7 +614,8 @@ impl GameScreen {
         let x = r.x as i32 + 2;
         let right = r.right() as i32 - 3;
         // Seat order until the roll-off has been shown, then turn order.
-        let order: Vec<u8> = if m.rolloff_shown { m.game.order.clone() } else { (0..m.game.players.len() as u8).collect() };
+        let order: Vec<u8> =
+            if m.rolloff_shown { m.game.order.clone() } else { (0..m.game.players.len() as u8).collect() };
         for (row, &seat) in order.iter().enumerate() {
             let y = r.y as i32 + 1 + row as i32 * 4;
             let pl = &self.view.players[seat as usize];
@@ -660,7 +667,11 @@ impl GameScreen {
                 for &pos in grp.members() {
                     let prop = self.view.props[pos as usize];
                     let (ch, col) = if prop.owner == Some(seat) {
-                        if prop.mortgaged { ("▒", mix(group_color(grp), theme::FAINT, 0.6)) } else { ("█", group_color(grp)) }
+                        if prop.mortgaged {
+                            ("▒", mix(group_color(grp), theme::FAINT, 0.6))
+                        } else {
+                            ("█", group_color(grp))
+                        }
                     } else {
                         ("·", theme::FAINT)
                     };
@@ -683,9 +694,12 @@ impl GameScreen {
             }
             // Summary.
             let sets = m.game.monopolies().iter().filter(|&&(g, o)| o == seat && g.is_street()).count();
-            let (houses, hotels) = self.view.props.iter().filter(|p| p.owner == Some(seat)).fold((0, 0), |(h, t), p| {
-                if p.houses == 5 { (h, t + 1) } else { (h + p.houses as u32, t) }
-            });
+            let (houses, hotels) =
+                self.view
+                    .props
+                    .iter()
+                    .filter(|p| p.owner == Some(seat))
+                    .fold((0, 0), |(h, t), p| if p.houses == 5 { (h, t + 1) } else { (h + p.houses as u32, t) });
             let mortgaged = self.view.props.iter().filter(|p| p.owner == Some(seat) && p.mortgaged).count();
             let summary = if pl.bankrupt {
                 "out of the game".to_string()
@@ -828,12 +842,18 @@ impl GameScreen {
                         keys.push(("S", "bankrupt, watch the rest".into()));
                         keys.push(("Esc", "not yet".into()));
                     } else if can < p.amount {
-                        lines.push((format!("Even selling everything to the bank only raises {}.", b.money(can)), theme::RED));
+                        lines.push((
+                            format!("Even selling everything to the bank only raises {}.", b.money(can)),
+                            theme::RED,
+                        ));
                         lines.push(("A trade might still save you.".into(), theme::TEXT));
                         keys.push(("T", "trade".into()));
                         keys.push(("B", "declare bankruptcy".into()));
                     } else {
-                        lines.push((format!("Sell, mortgage or trade to raise {}.", b.money(p.amount - me.cash)), theme::TEXT));
+                        lines.push((
+                            format!("Sell, mortgage or trade to raise {}.", b.money(p.amount - me.cash)),
+                            theme::TEXT,
+                        ));
                         keys.push(("A", "auto-raise".into()));
                         keys.push(("P", "properties".into()));
                         keys.push(("T", "trade".into()));
@@ -947,11 +967,7 @@ impl GameScreen {
         }
         let start = self.log_scroll.min(lines.len().saturating_sub(rows));
         let visible: Vec<_> = lines.iter().skip(start).take(rows).collect();
-        let newest_age = self
-            .current
-            .as_ref()
-            .map(|c| c.start.elapsed())
-            .unwrap_or(Duration::from_secs(9));
+        let newest_age = self.current.as_ref().map(|c| c.start.elapsed()).unwrap_or(Duration::from_secs(9));
         for (i, segs) in visible.iter().enumerate() {
             let y = r.bottom() as i32 - 2 - i as i32;
             let mut x = r.x as i32 + 2;
@@ -1044,7 +1060,12 @@ fn render_offer(buf: &mut Buffer, area: Rect, m: &Match, s: &Services, offer: &c
     let b = s.save.settings.board;
     let w = (area.width as i32 - 4).min(74);
     let h = (area.height as i32).min(19);
-    let r = Rect::new((area.x as i32 + (area.width as i32 - w) / 2) as u16, (area.y as i32 + (area.height as i32 - h) / 2) as u16, w as u16, h as u16);
+    let r = Rect::new(
+        (area.x as i32 + (area.width as i32 - w) / 2) as u16,
+        (area.y as i32 + (area.height as i32 - h) / 2) as u16,
+        w as u16,
+        h as u16,
+    );
     let (glyph, color) = piece(t.from, s.save.profile.skin);
     let title = if offer.depth == 0 {
         format!("{glyph} {} OFFERS YOU A TRADE", seat_name(t.from).to_uppercase())
@@ -1091,11 +1112,7 @@ fn render_offer(buf: &mut Buffer, area: Rect, m: &Match, s: &Services, offer: &c
         put(buf, rx, y + 2 + i as i32, block, fg(*col));
         put(buf, rx + 2, y + 2 + i as i32, &clip(rest, col_w as usize - 2), fg(theme::TEXT));
     }
-    let face = format!(
-        "Face value: you give {}  ·  you get {}",
-        b.money(t.face_received()),
-        b.money(t.face_given())
-    );
+    let face = format!("Face value: you give {}  ·  you get {}", b.money(t.face_received()), b.money(t.face_given()));
     put_centered(buf, r, r.bottom() as i32 - 4, &face, fg(theme::DIM));
     let glow = mix(theme::GOLD, theme::TEXT, pulse(s.t(), 1.4));
     let mut keys = vec![("Y", "accept"), ("N", "reject")];

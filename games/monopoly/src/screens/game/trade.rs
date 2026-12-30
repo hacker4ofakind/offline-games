@@ -123,11 +123,7 @@ impl TradeEditor {
         if !g.players[owner as usize].cards.is_empty() {
             v.push(Row::Cards);
         }
-        v.extend(
-            board::ownables()
-                .filter(|&p| g.props[p as usize].owner == Some(owner))
-                .map(Row::Prop),
-        );
+        v.extend(board::ownables().filter(|&p| g.props[p as usize].owner == Some(owner)).map(Row::Prop));
         v
     }
 
@@ -246,7 +242,8 @@ impl TradeEditor {
         for col in 0..2 {
             let cx = x0 + col as i32 * (col_w + 4);
             let owner = if col == 0 { HUMAN } else { self.partner };
-            let heading = if col == 0 { "YOU GIVE".to_string() } else { format!("YOU GET (from {})", seat_name(owner)) };
+            let heading =
+                if col == 0 { "YOU GIVE".to_string() } else { format!("YOU GET (from {})", seat_name(owner)) };
             let active = col == self.col;
             put(buf, cx, y, &heading, bold(if col == 0 { theme::RED } else { theme::GREEN }));
             let rows = self.rows(g, col);
@@ -285,7 +282,13 @@ impl TradeEditor {
                         let grp = board::space(p).group.unwrap();
                         put(buf, cx, ry, mark, bold(if on { theme::GREEN } else { theme::DIM }));
                         put(buf, cx + 4, ry, "█", fg(group_color(grp)));
-                        let name_style = if locked { fg(theme::FAINT) } else if on { bold(theme::TEXT) } else { fg(theme::TEXT) };
+                        let name_style = if locked {
+                            fg(theme::FAINT)
+                        } else if on {
+                            bold(theme::TEXT)
+                        } else {
+                            fg(theme::TEXT)
+                        };
                         put(buf, cx + 6, ry, &clip(b.name(p), (col_w - 20).max(8) as usize), name_style);
                         let tag = if locked {
                             "buildings".to_string()
@@ -307,15 +310,18 @@ impl TradeEditor {
         let t = self.trade();
         let fy = r.bottom() as i32 - 6;
         put(buf, x0, fy - 1, &"─".repeat(r.width as usize - 6), fg(theme::FAINT));
-        let face = format!(
-            "Face value: you give {}  ·  you get {}",
-            b.money(t.face_given()),
-            b.money(t.face_received())
-        );
+        let face =
+            format!("Face value: you give {}  ·  you get {}", b.money(t.face_given()), b.money(t.face_received()));
         put(buf, x0, fy, &face, fg(theme::TEXT));
         let (fee_me, _) = t.fees(g);
         if fee_me > 0 {
-            put_right(buf, r.right() as i32 - 4, fy, &format!("you'd pay {} mortgage interest", b.money(fee_me)), fg(theme::DIM));
+            put_right(
+                buf,
+                r.right() as i32 - 4,
+                fy,
+                &format!("you'd pay {} mortgage interest", b.money(fee_me)),
+                fg(theme::DIM),
+            );
         }
         if self.forced_available && self.counter.is_none() {
             let ok = t.forced_allowed();
@@ -323,7 +329,13 @@ impl TradeEditor {
                 if ok {
                     ("FORCED TRADE ON: the bot must accept (F to turn off)".to_string(), theme::ACCENT)
                 } else {
-                    (format!("FORCED TRADE ON, but you may get at most {} for this", b.money((t.face_given() as f64 * config::FORCED_TRADE_MAX_RATIO) as i64)), theme::RED)
+                    (
+                        format!(
+                            "FORCED TRADE ON, but you may get at most {} for this",
+                            b.money((t.face_given() as f64 * config::FORCED_TRADE_MAX_RATIO) as i64)
+                        ),
+                        theme::RED,
+                    )
                 }
             } else {
                 ("F: use your Forced Trade (once per match, up to 1.5x face value)".to_string(), theme::DIM)

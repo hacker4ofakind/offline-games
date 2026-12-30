@@ -77,12 +77,7 @@ impl Launcher {
         Launcher::build(cards, status, settings, Some(files))
     }
 
-    fn build(
-        cards: &'static [Card],
-        status: Vec<CardStatus>,
-        settings: Settings,
-        files: Option<Files>,
-    ) -> Launcher {
+    fn build(cards: &'static [Card], status: Vec<CardStatus>, settings: Settings, files: Option<Files>) -> Launcher {
         let now = Instant::now();
         let mut l = Launcher {
             cards,
@@ -226,7 +221,9 @@ impl Launcher {
             self.draw_card(buf, r, i);
         }
         // In the blank rows above and below the cards.
-        let more = |buf: &mut Buffer, y: u16, arrow| put_right(buf, area.right() as i32 - 3, y as i32, arrow, bold(theme::GOLD));
+        let more = |buf: &mut Buffer, y: u16, arrow| {
+            put_right(buf, area.right() as i32 - 3, y as i32, arrow, bold(theme::GOLD))
+        };
         if first > 0 {
             more(buf, area.y - 1, "▲ more");
         }

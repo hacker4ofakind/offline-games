@@ -92,12 +92,8 @@ pub enum ShopItem {
 }
 
 impl ShopItem {
-    pub const ITEMS: [ShopItem; 4] = [
-        ShopItem::DoubleXp,
-        ShopItem::ExtraTime,
-        ShopItem::HeadStart,
-        ShopItem::ForcedTrade,
-    ];
+    pub const ITEMS: [ShopItem; 4] =
+        [ShopItem::DoubleXp, ShopItem::ExtraTime, ShopItem::HeadStart, ShopItem::ForcedTrade];
 
     pub fn cost(self) -> u64 {
         match self {

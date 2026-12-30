@@ -30,7 +30,9 @@ fn lines(style: Style, moment: Moment) -> &'static [&'static str] {
     match (style, moment) {
         (Style::Balanced, _) => &[],
 
-        (Style::Builder, PaysRent) => &["Fine. I'll build it back twice over.", "That stings. Back to the drawing board."],
+        (Style::Builder, PaysRent) => {
+            &["Fine. I'll build it back twice over.", "That stings. Back to the drawing board."]
+        }
         (Style::Builder, GetsRent) => &["The hotel fund thanks you.", "Every brick pays for itself."],
         (Style::Builder, Set) => &["A full set! Time to break ground.", "Cranes at the ready."],
         (Style::Builder, Hotel) => &["Ribbon-cutting at noon!", "Now that's a skyline."],
@@ -42,7 +44,9 @@ fn lines(style: Style, moment: Moment) -> &'static [&'static str] {
         (Style::Builder, Bankrupt) => &["The scaffolding came down.", "Condemned. Well played."],
         (Style::Builder, Wins) => &["Every street a skyline. Good game!"],
         (Style::Builder, Wary) => &["Noted. I don't forget a slight.", "Careful. I build grudges as fast as hotels."],
-        (Style::Builder, Hostile) => &["That's it. Every auction, I'm coming for you.", "You want land? Over my scaffolding."],
+        (Style::Builder, Hostile) => {
+            &["That's it. Every auction, I'm coming for you.", "You want land? Over my scaffolding."]
+        }
         (Style::Builder, Nemesis) => &["I'll put a hotel on every square you step on.", "No deals. Not now, not ever."],
 
         (Style::Trader, PaysRent) => &["Ouch. Want to make a deal about that?", "Put it on my tab."],
@@ -57,8 +61,12 @@ fn lines(style: Style, moment: Moment) -> &'static [&'static str] {
         (Style::Trader, Bankrupt) => &["Out of things to trade.", "The market has spoken."],
         (Style::Trader, Wins) => &["Every deal paid off. Good game!"],
         (Style::Trader, Wary) => &["The others will love hearing about this.", "Your prices just went up, friend."],
-        (Style::Trader, Hostile) => &["I've found better partners. They're all at this table.", "Word gets around. Nobody's dealing with you."],
-        (Style::Trader, Nemesis) => &["I'll sell the whole board to anyone but you.", "Every deal I make now is a deal against you."],
+        (Style::Trader, Hostile) => {
+            &["I've found better partners. They're all at this table.", "Word gets around. Nobody's dealing with you."]
+        }
+        (Style::Trader, Nemesis) => {
+            &["I'll sell the whole board to anyone but you.", "Every deal I make now is a deal against you."]
+        }
 
         (Style::Hoarder, PaysRent) => &["Daylight robbery.", "Counting what's left. Twice."],
         (Style::Hoarder, GetsRent) => &["Into the vault it goes.", "Every coin counts."],
@@ -73,7 +81,9 @@ fn lines(style: Style, moment: Moment) -> &'static [&'static str] {
         (Style::Hoarder, Wins) => &["Patience and pocket money. Good game!"],
         (Style::Hoarder, Wary) => &["Hm. I'll remember that.", "Noted. In ink."],
         (Style::Hoarder, Hostile) => &["No. To whatever you're about to ask.", "We're done talking."],
-        (Style::Hoarder, Nemesis) => &["Whatever you want, I'll pay double to keep it from you.", "Not one coin, not one street. Ever."],
+        (Style::Hoarder, Nemesis) => {
+            &["Whatever you want, I'll pay double to keep it from you.", "Not one coin, not one street. Ever."]
+        }
     }
 }
 
@@ -84,7 +94,9 @@ fn moment(e: &Event) -> Option<(u8, Moment, bool)> {
         Event::Paid { from, kind: PayKind::Rent, amount, .. } if *from != HUMAN && *amount >= config::REMARK_RENT => {
             (*from, Moment::PaysRent, false)
         }
-        Event::Paid { from: HUMAN, to: Payee::Player(o), kind: PayKind::Rent, amount, .. } if *amount >= config::REMARK_RENT => {
+        Event::Paid { from: HUMAN, to: Payee::Player(o), kind: PayKind::Rent, amount, .. }
+            if *amount >= config::REMARK_RENT =>
+        {
             (*o, Moment::GetsRent, false)
         }
         Event::SetCompleted { player, .. } => (*player, Moment::Set, true),
@@ -153,7 +165,22 @@ mod tests {
     fn every_personality_has_a_line_for_every_moment() {
         use Moment::*;
         for style in [Style::Builder, Style::Trader, Style::Hoarder] {
-            for moment in [PaysRent, GetsRent, Set, Hotel, TurnsYouDown, DealWithYou, WinsAuction, Jail, Debt, Bankrupt, Wins, Wary, Hostile, Nemesis] {
+            for moment in [
+                PaysRent,
+                GetsRent,
+                Set,
+                Hotel,
+                TurnsYouDown,
+                DealWithYou,
+                WinsAuction,
+                Jail,
+                Debt,
+                Bankrupt,
+                Wins,
+                Wary,
+                Hostile,
+                Nemesis,
+            ] {
                 assert!(!lines(style, moment).is_empty());
             }
         }

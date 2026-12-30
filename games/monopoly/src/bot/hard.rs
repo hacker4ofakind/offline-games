@@ -17,7 +17,7 @@ use super::common::{self, group_of};
 use super::markov::{self, JailStrategy};
 use super::rollout::{self, Variant};
 use crate::config;
-use crate::game::board::{self, Group, Kind, JAIL};
+use crate::game::board::{self, Group, JAIL, Kind};
 use crate::game::trade::{Trade, TradeOffer};
 use crate::game::{Action, BotKind, Game, LandMode, Phase};
 
@@ -77,7 +77,8 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             }
             if g.trades_this_turn == 0
                 && g.doubles == 0
-                && let Some(t) = common::kingmaker_offer(g, me, cash - reserve).or_else(|| find_trade(brain, g, me, reserve))
+                && let Some(t) =
+                    common::kingmaker_offer(g, me, cash - reserve).or_else(|| find_trade(brain, g, me, reserve))
             {
                 return Action::Propose(t, false);
             }
@@ -182,13 +183,11 @@ fn debt(g: &Game, me: u8, p: &crate::game::Payment) -> Action {
     let mortgage = board::ownables()
         .filter(|&q| g.can_mortgage(me, q).is_ok())
         .map(|q| (income(g, me, q, 0) / board::mortgage_value(q) as f64, Action::Mortgage(q)));
-    let sell = board::ownables()
-        .filter(|&q| g.can_sell(me, q).is_ok())
-        .map(|q| {
-            let h = g.props[q as usize].houses;
-            let lost = income(g, me, q, h) - income(g, me, q, h - 1);
-            (lost / (board::house_cost(q) / 2) as f64, Action::Sell(q))
-        });
+    let sell = board::ownables().filter(|&q| g.can_sell(me, q).is_ok()).map(|q| {
+        let h = g.props[q as usize].houses;
+        let lost = income(g, me, q, h) - income(g, me, q, h - 1);
+        (lost / (board::house_cost(q) / 2) as f64, Action::Sell(q))
+    });
     mortgage
         .chain(sell)
         .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -201,11 +200,9 @@ fn shortage_mode(g: &Game, me: u8) -> bool {
         return true;
     }
     // A rival with a set that still needs houses: don't hand any back.
-    g.monopolies().iter().any(|&(grp, o)| {
-        o != me
-            && grp.is_street()
-            && grp.members().iter().any(|&m| g.props[m as usize].houses < 4)
-    })
+    g.monopolies()
+        .iter()
+        .any(|&(grp, o)| o != me && grp.is_street() && grp.members().iter().any(|&m| g.props[m as usize].houses < 4))
 }
 
 fn could_build(g: &Game, me: u8, pos: u8) -> bool {
@@ -240,9 +237,7 @@ fn manage(g: &Game, me: u8, reserve: i64) -> Option<Action> {
         }
         // Mortgage idle property to pay for it, if that land earns far less.
         let candidate = board::ownables()
-            .filter(|&q| {
-                g.can_mortgage(me, q).is_ok() && !g.owns_group(me, group_of(q))
-            })
+            .filter(|&q| g.can_mortgage(me, q).is_ok() && !g.owns_group(me, group_of(q)))
             .map(|q| (income(g, me, q, 0) / board::mortgage_value(q) as f64, q))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((loss, q)) = candidate
@@ -487,18 +482,9 @@ fn auction_limit(brain: &mut Brain, g: &Game, me: u8) -> i64 {
     }
     let cash = g.players[me as usize].cash;
     let price = board::price(a.pos);
-    let rival = a
-        .bidders
-        .iter()
-        .copied()
-        .filter(|&b| b != me)
-        .max_by_key(|&b| g.net_worth(b));
+    let rival = a.bidders.iter().copied().filter(|&b| b != me).max_by_key(|&b| g.net_worth(b));
     let mut variants = vec![match rival {
-        Some(r) => Variant::Award {
-            pos: a.pos,
-            who: r,
-            price: (price * 9 / 10).min(g.players[r as usize].cash),
-        },
+        Some(r) => Variant::Award { pos: a.pos, who: r, price: (price * 9 / 10).min(g.players[r as usize].cash) },
         None => Variant::Base,
     }];
     // It may mortgage loose property to pay (the rollouts do the same).

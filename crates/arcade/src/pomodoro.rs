@@ -72,10 +72,7 @@ impl Pomodoro {
             Phase::Break => None,
             Phase::Play => {
                 let away = now.saturating_sub(self.last_seen);
-                if self.last_seen != 0
-                    && away >= tuning::absence_reset_ms()
-                    && self.play_elapsed_ms > 0
-                {
+                if self.last_seen != 0 && away >= tuning::absence_reset_ms() && self.play_elapsed_ms > 0 {
                     self.reset_play();
                     Some(PomodoroEvent::FreshSession)
                 } else {
@@ -132,10 +129,7 @@ impl Pomodoro {
     /// (elapsed, total) of the current phase in ms.
     pub fn progress(&self, now: u64) -> (u64, u64) {
         match self.phase {
-            Phase::Play => (
-                self.play_elapsed_ms.min(self.play_limit_ms),
-                self.play_limit_ms,
-            ),
+            Phase::Play => (self.play_elapsed_ms.min(self.play_limit_ms), self.play_limit_ms),
             Phase::Break => {
                 let total = tuning::break_ms();
                 (now.saturating_sub(self.break_started_at).min(total), total)
@@ -176,19 +170,12 @@ impl SharedPomodoro {
     /// Locks the shared file (via `pomodoro.lock` next to it), loads it,
     /// applies `f` and writes the result back atomically. If the file doesn't
     /// exist yet, or is broken, it starts from `seed`: the caller's own copy.
-    pub fn update<R>(
-        &self,
-        seed: &Pomodoro,
-        f: impl FnOnce(&mut Pomodoro) -> R,
-    ) -> io::Result<(Pomodoro, R)> {
+    pub fn update<R>(&self, seed: &Pomodoro, f: impl FnOnce(&mut Pomodoro) -> R) -> io::Result<(Pomodoro, R)> {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
         }
-        let lock = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(self.path.with_extension("lock"))?;
+        let lock =
+            OpenOptions::new().create(true).truncate(false).write(true).open(self.path.with_extension("lock"))?;
         // Released when `lock` is dropped, also on every error path.
         lock.lock()?;
         let mut p = match fs::read_to_string(&self.path) {
@@ -213,12 +200,8 @@ mod tests {
     const MIN: u64 = 60_000;
 
     fn temp_shared(name: &str) -> SharedPomodoro {
-        let dir = std::env::temp_dir().join(format!(
-            "arcade-pomo-{}-{}-{}",
-            name,
-            std::process::id(),
-            tuning::now_ms()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("arcade-pomo-{}-{}-{}", name, std::process::id(), tuning::now_ms()));
         let _ = fs::remove_dir_all(&dir);
         SharedPomodoro::new(dir.join("pomodoro.json"))
     }
@@ -227,11 +210,7 @@ mod tests {
     fn seeds_a_missing_file_once() {
         let shared = temp_shared("seed");
         assert!(!shared.path().exists());
-        let own = Pomodoro {
-            play_elapsed_ms: 25 * MIN,
-            last_seen: 7_000_000,
-            ..Default::default()
-        };
+        let own = Pomodoro { play_elapsed_ms: 25 * MIN, last_seen: 7_000_000, ..Default::default() };
         let (p, ()) = shared.update(&own, |_| ()).unwrap();
         assert_eq!(p.play_elapsed_ms, 25 * MIN);
         assert!(shared.path().exists());
@@ -276,10 +255,7 @@ mod tests {
                 let seed = seed.clone();
                 std::thread::spawn(move || {
                     for _ in 0..200 {
-                        game.update(&seed, |p| {
-                            p.tick(clock.fetch_add(1000, Ordering::SeqCst) + 1000)
-                        })
-                        .unwrap();
+                        game.update(&seed, |p| p.tick(clock.fetch_add(1000, Ordering::SeqCst) + 1000)).unwrap();
                     }
                 })
             })
@@ -298,9 +274,7 @@ mod tests {
         let monopoly = SharedPomodoro::new(yahtzee.path());
         let seed = Pomodoro::default();
         yahtzee.update(&seed, |p| p.on_startup(1_000_000)).unwrap();
-        yahtzee
-            .update(&seed, |p| p.start_break(1_000_000 + 40 * MIN))
-            .unwrap();
+        yahtzee.update(&seed, |p| p.start_break(1_000_000 + 40 * MIN)).unwrap();
 
         // The other game opens mid-break; its own (stale) timer doesn't matter.
         let t = 1_000_000 + 45 * MIN;
@@ -333,26 +307,15 @@ mod tests {
 
     #[test]
     fn short_absence_resumes() {
-        let mut p = Pomodoro {
-            play_elapsed_ms: 30 * MIN,
-            last_seen: 5_000_000,
-            ..Default::default()
-        };
+        let mut p = Pomodoro { play_elapsed_ms: 30 * MIN, last_seen: 5_000_000, ..Default::default() };
         assert_eq!(p.on_startup(5_000_000 + 10 * MIN), None);
         assert_eq!(p.play_elapsed_ms, 30 * MIN);
     }
 
     #[test]
     fn long_absence_resets() {
-        let mut p = Pomodoro {
-            play_elapsed_ms: 30 * MIN,
-            last_seen: 5_000_000,
-            ..Default::default()
-        };
-        assert_eq!(
-            p.on_startup(5_000_000 + 15 * MIN),
-            Some(PomodoroEvent::FreshSession)
-        );
+        let mut p = Pomodoro { play_elapsed_ms: 30 * MIN, last_seen: 5_000_000, ..Default::default() };
+        assert_eq!(p.on_startup(5_000_000 + 15 * MIN), Some(PomodoroEvent::FreshSession));
         assert_eq!(p.play_elapsed_ms, 0);
     }
 
@@ -363,10 +326,7 @@ mod tests {
         assert_eq!(p.on_startup(1_000_000 + 5 * MIN), None);
         assert!(p.on_break());
         assert_eq!(p.remaining_ms(1_000_000 + 5 * MIN), 15 * MIN);
-        assert_eq!(
-            p.on_startup(1_000_000 + 21 * MIN),
-            Some(PomodoroEvent::BreakOver)
-        );
+        assert_eq!(p.on_startup(1_000_000 + 21 * MIN), Some(PomodoroEvent::BreakOver));
         assert!(!p.on_break());
     }
 

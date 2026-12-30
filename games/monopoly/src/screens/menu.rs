@@ -1,14 +1,14 @@
-use arcade::anim::{mix, pulse};
 use crate::app::{Nav, Screen, Services, render_status_strip};
 use crate::game::board::{self, Kind};
 use crate::screens::{
-    game::GameScreen, help::HelpScreen, settings::SettingsScreen, setup::SetupScreen,
-    shop::ShopScreen, stats::StatsScreen, badges::BadgesScreen, daily::DailyScreen,
+    badges::BadgesScreen, daily::DailyScreen, game::GameScreen, help::HelpScreen, settings::SettingsScreen,
+    setup::SetupScreen, shop::ShopScreen, stats::StatsScreen,
 };
-use arcade::app::break_hint;
 use crate::ui::board::piece;
 use crate::ui::menu::MenuList;
 use crate::ui::{self, bigtext, bold, fg, group_color, hints, put, put_centered, session, theme};
+use arcade::anim::{mix, pulse};
+use arcade::app::break_hint;
 use crossterm::event::KeyEvent;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -92,11 +92,7 @@ impl MenuScreen {
         let tw = bigtext::width(title);
         let band_w = tw + 10;
         let bx = x0 + (c.width as i32 - band_w) / 2;
-        let band = if on_break {
-            mix(theme::CALM, theme::HEADER_BG, 0.65)
-        } else {
-            theme::LOGO_RED
-        };
+        let band = if on_break { mix(theme::CALM, theme::HEADER_BG, 0.65) } else { theme::LOGO_RED };
         for row in 0..7 {
             ui::set_bg(buf, bx, top + row, band_w, mix(band, theme::HEADER_BG, fade));
         }

@@ -76,9 +76,7 @@ impl HelpScreen {
             KeyCode::Up | KeyCode::Char('k') => self.scroll = self.scroll.saturating_sub(1),
             KeyCode::Down | KeyCode::Char('j') => self.scroll = (self.scroll + 1).min(max),
             KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(VISIBLE),
-            KeyCode::PageDown | KeyCode::Char(' ') => {
-                self.scroll = (self.scroll + VISIBLE).min(max)
-            }
+            KeyCode::PageDown | KeyCode::Char(' ') => self.scroll = (self.scroll + VISIBLE).min(max),
             KeyCode::Esc | KeyCode::Enter | KeyCode::Backspace => {
                 s.play(sfx::CLICK);
                 return to_menu(s);
@@ -91,13 +89,7 @@ impl HelpScreen {
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
         render_status_strip(buf, c, c.y as i32, s, "How to play");
         let r = Rect::new(c.x + 8, c.y + 2, 84, VISIBLE as u16 + 2);
-        ui::panel(
-            buf,
-            r,
-            theme::PANEL,
-            Some(("HOW TO PLAY", theme::GOLD)),
-            None,
-        );
+        ui::panel(buf, r, theme::PANEL, Some(("HOW TO PLAY", theme::GOLD)), None);
         for (i, line) in TEXT.iter().skip(self.scroll).take(VISIBLE).enumerate() {
             let y = r.y as i32 + 1 + i as i32;
             if let Some(h) = line.strip_prefix("# ") {
@@ -108,8 +100,7 @@ impl HelpScreen {
         }
         // Scrollbar.
         let max = TEXT.len().saturating_sub(VISIBLE).max(1);
-        let thumb =
-            r.y as i32 + 1 + ((self.scroll as f32 / max as f32) * (VISIBLE as f32 - 3.0)) as i32;
+        let thumb = r.y as i32 + 1 + ((self.scroll as f32 / max as f32) * (VISIBLE as f32 - 3.0)) as i32;
         for y in 0..VISIBLE as i32 {
             let on = (r.y as i32 + 1 + y) >= thumb && (r.y as i32 + 1 + y) < thumb + 3;
             put(
@@ -117,18 +108,9 @@ impl HelpScreen {
                 r.right() as i32 - 2,
                 r.y as i32 + 1 + y,
                 if on { "┃" } else { "│" },
-                fg(if on {
-                    theme::GOLD
-                } else {
-                    Color::Rgb(50, 54, 68)
-                }),
+                fg(if on { theme::GOLD } else { Color::Rgb(50, 54, 68) }),
             );
         }
-        hints(
-            buf,
-            c,
-            c.y as i32 + 29,
-            &[("↑↓", "scroll"), ("Esc", "back")],
-        );
+        hints(buf, c, c.y as i32 + 29, &[("↑↓", "scroll"), ("Esc", "back")]);
     }
 }

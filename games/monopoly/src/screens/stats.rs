@@ -1,9 +1,9 @@
-use arcade::anim::{ease_out_cubic, progress};
 use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::game::BotKind;
 use crate::match_state::Difficulty;
 use crate::sound::sfx;
 use crate::ui::{self, bold, fg, hints, put, put_right, theme};
+use arcade::anim::{ease_out_cubic, progress};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -78,7 +78,15 @@ impl StatsScreen {
             ("5-minute waits taken", st.waits_taken.to_string()),
         ];
         let mid = [
-            ("Bots bankrupted (E/M/H)", format!("{} / {} / {}", bankrupted(BotKind::Easy), bankrupted(BotKind::Medium), bankrupted(BotKind::Hard))),
+            (
+                "Bots bankrupted (E/M/H)",
+                format!(
+                    "{} / {} / {}",
+                    bankrupted(BotKind::Easy),
+                    bankrupted(BotKind::Medium),
+                    bankrupted(BotKind::Hard)
+                ),
+            ),
             ("Properties bought", st.properties_bought.to_string()),
             ("Sets completed", st.sets_completed.to_string()),
             ("Houses / hotels built", format!("{} / {}", st.houses_built, st.hotels_built)),

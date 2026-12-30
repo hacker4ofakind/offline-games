@@ -1,10 +1,10 @@
-use arcade::anim::{self, ease_out_back, mix, progress, pulse};
 use crate::app::{ModalKind, Nav, Services, render_status_strip, to_menu};
 use crate::config::SKINS;
 use crate::profile::ShopItem;
 use crate::sound::sfx;
 use crate::ui::board::piece;
 use crate::ui::{self, bigtext, bold, fg, hints, put, put_centered, put_right, theme};
+use arcade::anim::{self, ease_out_back, mix, progress, pulse};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -21,13 +21,7 @@ pub struct ShopScreen {
 
 impl ShopScreen {
     pub fn new(s: &Services) -> Self {
-        ShopScreen {
-            col: 0,
-            row: [0, 0],
-            moved_at: s.now,
-            denied_at: None,
-            shown_tokens: s.save.profile.tokens as f32,
-        }
+        ShopScreen { col: 0, row: [0, 0], moved_at: s.now, denied_at: None, shown_tokens: s.save.profile.tokens as f32 }
     }
 
     pub fn update(&mut self, s: &mut Services) -> Nav {
@@ -112,7 +106,11 @@ impl ShopScreen {
         let w = bigtext::width(&bal);
         let x = c.x as i32 + (c.width as i32 - w) / 2;
         bigtext::draw(buf, x, top, &bal, |col, row| {
-            mix(theme::GOLD, anim::hsv(0.12, 0.3, 1.0), 0.5 + 0.5 * ((t * 2.5 - col as f32 * 0.3 + row as f32 * 0.2).sin()))
+            mix(
+                theme::GOLD,
+                anim::hsv(0.12, 0.3, 1.0),
+                0.5 + 0.5 * ((t * 2.5 - col as f32 * 0.3 + row as f32 * 0.2).sin()),
+            )
         });
         put_centered(buf, c, top + 6, "tokens  ·  earned by levelling up  ·  each game has its own", fg(theme::GOLD));
 
@@ -139,11 +137,22 @@ impl ShopScreen {
             let sel = self.col == 0 && self.row[0] == i;
             let affordable = p.tokens >= item.cost();
             let pop = if sel { ease_out_back(progress(self.moved_at, now, 240)) } else { 0.0 };
-            let r = Rect::new((lx + shake(sel) + (pop * 2.0) as i32) as u16, (y0 + 1 + i as i32 * 7) as u16, left_w as u16, 7);
+            let r = Rect::new(
+                (lx + shake(sel) + (pop * 2.0) as i32) as u16,
+                (y0 + 1 + i as i32 * 7) as u16,
+                left_w as u16,
+                7,
+            );
             let border = if sel { mix(theme::GOLD, theme::TEXT, 0.3 * pulse(t, 1.4)) } else { theme::PANEL };
             ui::panel(buf, r, border, Some((&item.name(), if sel { theme::GOLD } else { theme::DIM })), None);
             let price = format!(" {} tokens ", item.cost());
-            put(buf, r.right() as i32 - 2 - price.len() as i32, r.y as i32, &price, bold(if affordable { theme::GOLD } else { theme::RED }));
+            put(
+                buf,
+                r.right() as i32 - 2 - price.len() as i32,
+                r.y as i32,
+                &price,
+                bold(if affordable { theme::GOLD } else { theme::RED }),
+            );
             for (j, line) in ui::wrap(&item.description(), left_w as usize - 6).iter().enumerate().take(3) {
                 put(buf, r.x as i32 + 3, r.y as i32 + 1 + j as i32, line, fg(theme::TEXT));
             }
@@ -194,19 +203,21 @@ impl ShopScreen {
             } else if have {
                 ("owned · Enter to equip".to_string(), theme::DIM)
             } else {
-                (format!("{} tokens", SKINS[i - 1].3), if p.tokens >= SKINS[i - 1].3 { theme::GOLD } else { theme::RED })
+                (
+                    format!("{} tokens", SKINS[i - 1].3),
+                    if p.tokens >= SKINS[i - 1].3 { theme::GOLD } else { theme::RED },
+                )
             };
             put(buf, x + 5, y + 1, &tag, fg(tag_color));
         }
-        put(
-            buf,
-            rx,
-            r.bottom() as i32 + 1,
-            "Bots keep their own pieces: ▲ Amber, ◆ Jade, ♥ Rose.",
-            fg(theme::DIM),
-        );
+        put(buf, rx, r.bottom() as i32 + 1, "Bots keep their own pieces: ▲ Amber, ◆ Jade, ♥ Rose.", fg(theme::DIM));
 
-        hints(buf, c, c.bottom() as i32 - 2, &[("↑↓", "choose"), ("←→", "items / skins"), ("Enter", "buy / equip"), ("Esc", "back")]);
+        hints(
+            buf,
+            c,
+            c.bottom() as i32 - 2,
+            &[("↑↓", "choose"), ("←→", "items / skins"), ("Enter", "buy / equip"), ("Esc", "back")],
+        );
     }
 }
 

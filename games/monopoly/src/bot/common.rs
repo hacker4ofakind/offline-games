@@ -2,8 +2,8 @@
 
 use crate::config;
 use crate::game::board::{self, Group, Kind};
-use crate::game::trade::{Trade, TradeOffer};
 use crate::game::grudge::Mood;
+use crate::game::trade::{Trade, TradeOffer};
 use crate::game::{Action, BotKind, Game, HUMAN, LandMode, Payment, Phase, Style};
 
 /// How `me`'s personality bends its play.
@@ -42,9 +42,7 @@ pub fn opponents(g: &Game, me: u8) -> impl Iterator<Item = u8> + '_ {
 }
 
 pub fn unowned_count(g: &Game) -> usize {
-    board::ownables()
-        .filter(|&p| g.props[p as usize].owner.is_none())
-        .count()
+    board::ownables().filter(|&p| g.props[p as usize].owner.is_none()).count()
 }
 
 /// Ownership after a trade.
@@ -116,11 +114,8 @@ pub const SWEETENER: f64 = 25.0;
 /// Moves `extra` worth of cash towards `who` (negative: away from them):
 /// first by cutting what they pay, then by paying them more.
 pub fn shift_cash(t: &mut Trade, who: u8, extra: i64) {
-    let (pays, gets) = if who == t.from {
-        (&mut t.give_cash, &mut t.get_cash)
-    } else {
-        (&mut t.get_cash, &mut t.give_cash)
-    };
+    let (pays, gets) =
+        if who == t.from { (&mut t.give_cash, &mut t.get_cash) } else { (&mut t.get_cash, &mut t.give_cash) };
     if extra >= 0 {
         let cut = extra.min(*pays);
         *pays -= cut;
@@ -157,11 +152,8 @@ pub fn haggle(g: &Game, me: u8, offer: &TradeOffer, gain: f64, margin: f64) -> A
     let t = &offer.trade;
     let style = persona(g, me);
     let face = (t.face_given() + t.face_received()) as f64;
-    let mut tolerance = if offer.depth >= 1 {
-        (0.08 * face).max(15.0) * style.haggle_slack
-    } else {
-        style.first_offer_slack * face
-    };
+    let mut tolerance =
+        if offer.depth >= 1 { (0.08 * face).max(15.0) * style.haggle_slack } else { style.first_offer_slack * face };
     let (mut gain, mut margin) = (gain, margin);
     let partner = partner_of(t, me);
     let sore = partner == HUMAN && mood(g, me) >= Mood::Wary;
@@ -247,7 +239,15 @@ pub fn leverage(g: &Game, t: &Trade, me: u8, kind: BotKind, submit: bool) -> f64
 /// own reckoning with cash worth `weight` are kept. Deals that leave `me`
 /// able to reach `target` come first: in cash alone, or with `raisable` also
 /// counting what mortgaging and selling the rest could raise.
-pub fn cash_offers(g: &Game, me: u8, target: i64, raisable: bool, discount: f64, weight: f64, skip: &[u8]) -> Vec<Trade> {
+pub fn cash_offers(
+    g: &Game,
+    me: u8,
+    target: i64,
+    raisable: bool,
+    discount: f64,
+    weight: f64,
+    skip: &[u8],
+) -> Vec<Trade> {
     let cash = g.players[me as usize].cash;
     let mut v: Vec<(bool, f64, Trade)> = Vec::new();
     for o in opponents(g, me).filter(|o| !skip.contains(o)) {
@@ -300,7 +300,8 @@ pub fn debt_offers(g: &Game, me: u8, p: &Payment) -> Vec<Trade> {
     let covers = |t: &Trade| {
         let mut reach = g.players[me as usize].cash + t.get_cash;
         if broke {
-            let lost: i64 = t.give.iter().filter(|&&q| !g.props[q as usize].mortgaged).map(|&q| board::mortgage_value(q)).sum();
+            let lost: i64 =
+                t.give.iter().filter(|&&q| !g.props[q as usize].mortgaged).map(|&q| board::mortgage_value(q)).sum();
             reach += g.raisable(me) - lost;
         }
         reach >= p.amount
@@ -378,9 +379,7 @@ pub fn landing_cost(g: &Game, me: u8, sq: u8, dice: u8, mode: LandMode) -> i64 {
 pub fn loose_mortgage_value(g: &Game, me: u8) -> i64 {
     board::ownables()
         .filter(|&p| {
-            g.props[p as usize].owner == Some(me)
-                && !g.props[p as usize].mortgaged
-                && !g.owns_group(me, group_of(p))
+            g.props[p as usize].owner == Some(me) && !g.props[p as usize].mortgaged && !g.owns_group(me, group_of(p))
         })
         .map(board::mortgage_value)
         .sum()
@@ -415,9 +414,7 @@ pub fn mortgage_loose_for(g: &Game, me: u8, need: i64) -> Option<Action> {
     }
     board::ownables()
         .filter(|&p| {
-            g.props[p as usize].owner == Some(me)
-                && g.can_mortgage(me, p).is_ok()
-                && !g.owns_group(me, group_of(p))
+            g.props[p as usize].owner == Some(me) && g.can_mortgage(me, p).is_ok() && !g.owns_group(me, group_of(p))
         })
         .min_by_key(|&p| board::price(p))
         .map(Action::Mortgage)
@@ -429,11 +426,7 @@ pub fn set_completers(g: &Game, who: u8) -> Vec<(u8, u8)> {
     let mut v = Vec::new();
     for grp in Group::ALL {
         let members = grp.members();
-        let missing: Vec<u8> = members
-            .iter()
-            .copied()
-            .filter(|&m| g.props[m as usize].owner != Some(who))
-            .collect();
+        let missing: Vec<u8> = members.iter().copied().filter(|&m| g.props[m as usize].owner != Some(who)).collect();
         if missing.len() == 1
             && members.len() > 1
             && let Some(o) = g.props[missing[0] as usize].owner
@@ -465,7 +458,7 @@ pub fn foothold_offers(g: &Game, me: u8, spare: i64) -> Vec<(f64, Trade)> {
                 && t.validate(g).is_ok()
                 && !g.recently_rejected(&t, 30)
                 && may_offer(g, me, &t))
-                .then_some((mine, t))
+            .then_some((mine, t))
         })
         .collect()
 }

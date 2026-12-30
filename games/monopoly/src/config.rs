@@ -110,11 +110,7 @@ pub fn speed_bonus_mult(d: Difficulty) -> u64 {
 
 /// (margin, margin XP, speed XP, base XP) for a win.
 pub fn win_xp(d: Difficulty, my_net_worth: i64, bot_peaks: &[i64], rounds: u32) -> (i64, u64, u64, u64) {
-    let mean = if bot_peaks.is_empty() {
-        0.0
-    } else {
-        bot_peaks.iter().sum::<i64>() as f64 / bot_peaks.len() as f64
-    };
+    let mean = if bot_peaks.is_empty() { 0.0 } else { bot_peaks.iter().sum::<i64>() as f64 / bot_peaks.len() as f64 };
     let margin = (my_net_worth as f64 - mean).max(0.0).floor() as i64;
     let margin_xp = (margin as u64 / 100) * margin_xp_per_100(d);
     let speed_xp = SPEED_BONUS_ROUNDS.saturating_sub(rounds as u64) * speed_bonus_mult(d);

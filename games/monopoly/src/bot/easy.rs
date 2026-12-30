@@ -108,9 +108,9 @@ fn manage(brain: &mut Brain, g: &Game, me: u8) -> Option<Action> {
             .collect();
         // Out for revenge: right where you're about to land.
         if common::spite_build(g, me)
-            && let Some(&p) = options.iter().max_by(|&&a, &&b| {
-                common::your_landing_chance(g, a).total_cmp(&common::your_landing_chance(g, b))
-            })
+            && let Some(&p) = options
+                .iter()
+                .max_by(|&&a, &&b| common::your_landing_chance(g, a).total_cmp(&common::your_landing_chance(g, b)))
         {
             return Some(Action::Build(p));
         }

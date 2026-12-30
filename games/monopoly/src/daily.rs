@@ -147,11 +147,7 @@ pub fn new_match(day: i64, attempt: u8) -> Match {
     let d = config::DAILY;
     let twist = Twist::of(day);
     let seed = (day as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (attempt as u64).wrapping_mul(0xD1B5_4A32_D192_ED03);
-    let rules = Rules {
-        round_limit: Some(d.rounds),
-        last_in_line: twist == Twist::LastInLine,
-        ..Rules::default()
-    };
+    let rules = Rules { round_limit: Some(d.rounds), last_in_line: twist == Twist::LastInLine, ..Rules::default() };
     let mut m = Match::new(Difficulty::Hard, rules, false, seed);
     m.daily = Some(DailyTag { day, attempt });
     let mut rng = Rng::new(seed ^ 0xA5A5_A5A5);

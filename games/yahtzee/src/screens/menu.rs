@@ -1,12 +1,11 @@
-use arcade::anim::{self, elapsed_ms, mix, pulse};
 use crate::app::{Nav, Screen, Services, render_status_strip};
 use crate::game::ROUNDS;
 use crate::screens::{
-    difficulty::DifficultyScreen, game::GameScreen, help::HelpScreen, shop::ShopScreen,
-    stats::StatsScreen,
+    difficulty::DifficultyScreen, game::GameScreen, help::HelpScreen, shop::ShopScreen, stats::StatsScreen,
 };
-use arcade::ui::dice::{DIE_W, DieLook, draw_die, draw_shrunk};
+use arcade::anim::{self, elapsed_ms, mix, pulse};
 use arcade::app::break_hint;
+use arcade::ui::dice::{DIE_W, DieLook, draw_die, draw_shrunk};
 use arcade::ui::menu::MenuList;
 use arcade::ui::{bigtext, fg, hints, put_centered, session, theme};
 use crossterm::event::KeyEvent;
@@ -45,13 +44,7 @@ fn items(s: &Services) -> Vec<Item> {
     if s.save.current_match.is_some() {
         v.push(Item::Continue);
     }
-    v.extend([
-        Item::NewGame,
-        Item::Shop,
-        Item::Stats,
-        Item::Help,
-        Item::Quit,
-    ]);
+    v.extend([Item::NewGame, Item::Shop, Item::Stats, Item::Help, Item::Quit]);
     v
 }
 
@@ -61,18 +54,9 @@ impl MenuScreen {
         let now = s.now;
         let dice = std::array::from_fn(|i| {
             let f = rng.random_range(1..=6);
-            DecoDie {
-                face: f,
-                shown: f,
-                tumble_end: now + Duration::from_millis(350 + 110 * i as u64),
-                next_flip: now,
-            }
+            DecoDie { face: f, shown: f, tumble_end: now + Duration::from_millis(350 + 110 * i as u64), next_flip: now }
         });
-        MenuScreen {
-            list: MenuList::new(items(s).len(), s),
-            dice,
-            next_roll: now + Duration::from_secs(5),
-        }
+        MenuScreen { list: MenuList::new(items(s).len(), s), dice, next_roll: now + Duration::from_secs(5) }
     }
 
     pub fn update(&mut self, s: &mut Services) -> Nav {
@@ -85,8 +69,7 @@ impl MenuScreen {
             self.next_roll = now + Duration::from_millis(rng.random_range(4500..7000));
             for (i, d) in self.dice.iter_mut().enumerate() {
                 d.face = rng.random_range(1..=6);
-                d.tumble_end =
-                    now + Duration::from_millis(300 + 110 * i as u64 + rng.random_range(0..80));
+                d.tumble_end = now + Duration::from_millis(300 + 110 * i as u64 + rng.random_range(0..80));
             }
         }
         for d in &mut self.dice {
@@ -132,46 +115,17 @@ impl MenuScreen {
         let tx = x0 + (c.width as i32 - tw) / 2;
         let sweep = (t * 22.0) % 90.0 - 20.0;
         let fade = closing.unwrap_or(0.0);
-        bigtext::draw_shadowed(
-            buf,
-            tx,
-            y0 + 2,
-            title,
-            Color::Rgb(40, 34, 20),
-            |col, row| {
-                let base = if on_break {
-                    mix(
-                        theme::CALM,
-                        theme::FAINT,
-                        0.35 + 0.25 * pulse(t + col as f32 * 0.05, 4.0),
-                    )
-                } else {
-                    anim::hsv(
-                        0.09 + 0.05 * ((t * 1.3 + col as f32 * 0.18 + row as f32 * 0.3).sin()),
-                        0.72,
-                        1.0,
-                    )
-                };
-                let glint = (1.0 - ((col as f32 - sweep).abs() / 4.0)).max(0.0);
-                mix(
-                    mix(base, Color::Rgb(255, 255, 240), glint * 0.8),
-                    theme::HEADER_BG,
-                    fade,
-                )
-            },
-        );
-        let sub = if on_break {
-            "~ break time ~"
-        } else {
-            "five dice  ·  three rolls  ·  thirteen rounds"
-        };
-        put_centered(
-            buf,
-            c,
-            y0 + 8,
-            sub,
-            fg(if on_break { theme::CALM } else { theme::DIM }),
-        );
+        bigtext::draw_shadowed(buf, tx, y0 + 2, title, Color::Rgb(40, 34, 20), |col, row| {
+            let base = if on_break {
+                mix(theme::CALM, theme::FAINT, 0.35 + 0.25 * pulse(t + col as f32 * 0.05, 4.0))
+            } else {
+                anim::hsv(0.09 + 0.05 * ((t * 1.3 + col as f32 * 0.18 + row as f32 * 0.3).sin()), 0.72, 1.0)
+            };
+            let glint = (1.0 - ((col as f32 - sweep).abs() / 4.0)).max(0.0);
+            mix(mix(base, Color::Rgb(255, 255, 240), glint * 0.8), theme::HEADER_BG, fade)
+        });
+        let sub = if on_break { "~ break time ~" } else { "five dice  ·  three rolls  ·  thirteen rounds" };
+        put_centered(buf, c, y0 + 8, sub, fg(if on_break { theme::CALM } else { theme::DIM }));
 
         if on_break {
             session::break_clock(buf, c, y0 + 10, &s.pomodoro, s.wall, t);
@@ -183,11 +137,7 @@ impl MenuScreen {
                 let x = dx + i as i32 * (DIE_W + gap);
                 let tumbling = s.now < d.tumble_end;
                 let bob =
-                    if tumbling && (elapsed_ms(s.start, s.now) / 70 + i as u64).is_multiple_of(2) {
-                        -1
-                    } else {
-                        0
-                    };
+                    if tumbling && (elapsed_ms(s.start, s.now) / 70 + i as u64).is_multiple_of(2) { -1 } else { 0 };
                 if let Some(p) = closing {
                     let stage = (p * 5.0) as u8 + 1;
                     draw_shrunk(buf, x, y0 + 10, d.shown, stage, theme::DIE);
@@ -196,11 +146,8 @@ impl MenuScreen {
                 let all_same = self.dice.iter().all(|o| o.face == d.face) && !tumbling;
                 let mut look = DieLook::plain(d.shown);
                 look.single_line = tumbling && (elapsed_ms(s.start, s.now) / 90).is_multiple_of(2);
-                look.border = if all_same {
-                    anim::rainbow(t * 0.8 + i as f32 * 0.2)
-                } else {
-                    mix(theme::DIE, theme::DIM, 0.35)
-                };
+                look.border =
+                    if all_same { anim::rainbow(t * 0.8 + i as f32 * 0.2) } else { mix(theme::DIE, theme::DIM, 0.35) };
                 look.pip = mix(theme::DIE, theme::DIM, 0.2);
                 draw_die(buf, x, y0 + 10 + bob, look);
             }

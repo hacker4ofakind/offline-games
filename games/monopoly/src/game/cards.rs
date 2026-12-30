@@ -52,10 +52,7 @@ pub fn effect(deck: DeckKind, card: u8) -> Effect {
             8 => JailFree,
             9 => Back3,
             10 => GoToJail,
-            11 => Repairs {
-                house: 25,
-                hotel: 100,
-            },
+            11 => Repairs { house: 25, hotel: 100 },
             12 => Pay(15),
             13 => AdvanceTo(5),
             14 => PayEach(50),
@@ -75,10 +72,7 @@ pub fn effect(deck: DeckKind, card: u8) -> Effect {
             10 => Pay(100),
             11 => Pay(50),
             12 => Collect(25),
-            13 => Repairs {
-                house: 40,
-                hotel: 115,
-            },
+            13 => Repairs { house: 40, hotel: 115 },
             14 => Collect(10),
             _ => Collect(100),
         },
@@ -208,10 +202,7 @@ mod tests {
         assert!(text(DeckKind::Chance, 0, BoardKind::Mzansi).contains("Table Mountain"));
         assert!(text(DeckKind::Chance, 2, BoardKind::Mzansi).contains("Vilakazi Street"));
         assert!(text(DeckKind::Chance, 3, BoardKind::Uk).contains("Pall Mall"));
-        assert!(
-            text(DeckKind::Chance, 13, BoardKind::Mzansi)
-                .contains("King Shaka International Airport")
-        );
+        assert!(text(DeckKind::Chance, 13, BoardKind::Mzansi).contains("King Shaka International Airport"));
         assert!(text(DeckKind::Chest, 1, BoardKind::Uk).contains("£200"));
         assert!(text(DeckKind::Chance, 4, BoardKind::Uk).contains("Station"));
         for deck in [DeckKind::Chance, DeckKind::Chest] {

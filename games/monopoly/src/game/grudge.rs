@@ -101,9 +101,7 @@ impl Grudges {
 
 impl Game {
     fn bots(&self) -> Vec<u8> {
-        (0..self.players.len() as u8)
-            .filter(|&p| !self.is_human(p) && !self.players[p as usize].bankrupt)
-            .collect()
+        (0..self.players.len() as u8).filter(|&p| !self.is_human(p) && !self.players[p as usize].bankrupt).collect()
     }
 
     /// Adds points for `foul`: with `bot` alone, or with every bot (`None`).

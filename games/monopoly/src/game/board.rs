@@ -102,39 +102,15 @@ pub struct Space {
 }
 
 const fn street(group: Group, price: u32, rent: [u32; 6], house_cost: u32) -> Space {
-    Space {
-        kind: Kind::Street,
-        group: Some(group),
-        price,
-        rent,
-        house_cost,
-    }
+    Space { kind: Kind::Street, group: Some(group), price, rent, house_cost }
 }
 
 const fn plain(kind: Kind) -> Space {
-    Space {
-        kind,
-        group: None,
-        price: 0,
-        rent: [0; 6],
-        house_cost: 0,
-    }
+    Space { kind, group: None, price: 0, rent: [0; 6], house_cost: 0 }
 }
 
-const RR: Space = Space {
-    kind: Kind::Railroad,
-    group: Some(Group::Railroad),
-    price: 200,
-    rent: [0; 6],
-    house_cost: 0,
-};
-const UTIL: Space = Space {
-    kind: Kind::Utility,
-    group: Some(Group::Utility),
-    price: 150,
-    rent: [0; 6],
-    house_cost: 0,
-};
+const RR: Space = Space { kind: Kind::Railroad, group: Some(Group::Railroad), price: 200, rent: [0; 6], house_cost: 0 };
+const UTIL: Space = Space { kind: Kind::Utility, group: Some(Group::Utility), price: 150, rent: [0; 6], house_cost: 0 };
 
 use Group::*;
 pub static SPACES: [Space; 40] = [

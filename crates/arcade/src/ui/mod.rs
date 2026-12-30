@@ -113,23 +113,10 @@ pub fn put(buf: &mut Buffer, x: i32, y: i32, s: &str, style: Style) {
 }
 
 /// Like `put`, but with a colour per character.
-pub fn put_colored(
-    buf: &mut Buffer,
-    x: i32,
-    y: i32,
-    s: &str,
-    color: impl Fn(usize) -> Color,
-    modifier: Modifier,
-) {
+pub fn put_colored(buf: &mut Buffer, x: i32, y: i32, s: &str, color: impl Fn(usize) -> Color, modifier: Modifier) {
     for (i, ch) in s.chars().enumerate() {
         let mut tmp = [0u8; 4];
-        put(
-            buf,
-            x + i as i32,
-            y,
-            ch.encode_utf8(&mut tmp),
-            Style::new().fg(color(i)).add_modifier(modifier),
-        );
+        put(buf, x + i as i32, y, ch.encode_utf8(&mut tmp), Style::new().fg(color(i)).add_modifier(modifier));
     }
 }
 
@@ -170,13 +157,7 @@ pub fn clear(buf: &mut Buffer, r: Rect, bg: Option<Color>) {
 }
 
 /// Rounded panel with an optional title, interior cleared.
-pub fn panel(
-    buf: &mut Buffer,
-    r: Rect,
-    border: Color,
-    title: Option<(&str, Color)>,
-    bg: Option<Color>,
-) {
+pub fn panel(buf: &mut Buffer, r: Rect, border: Color, title: Option<(&str, Color)>, bg: Option<Color>) {
     clear(buf, r, bg);
     let (x0, y0) = (r.x as i32, r.y as i32);
     let (x1, y1) = (r.right() as i32 - 1, r.bottom() as i32 - 1);
@@ -199,15 +180,7 @@ pub fn bar(buf: &mut Buffer, x: i32, y: i32, width: u16, frac: f32, from: Color,
     let frac = frac.clamp(0.0, 1.0);
     let eighths = (frac * width as f32 * 8.0).round() as u32;
     for i in 0..width as u32 {
-        let color = mix(
-            from,
-            to,
-            if width > 1 {
-                i as f32 / (width - 1) as f32
-            } else {
-                1.0
-            },
-        );
+        let color = mix(from, to, if width > 1 { i as f32 / (width - 1) as f32 } else { 1.0 });
         let filled = eighths.saturating_sub(i * 8).min(8);
         let (ch, style) = match filled {
             8 => ('█', Style::new().fg(color)),
@@ -223,12 +196,7 @@ pub fn bar(buf: &mut Buffer, x: i32, y: i32, width: u16, frac: f32, from: Color,
 pub fn centered(area: Rect, w: u16, h: u16) -> Rect {
     let w = w.min(area.width);
     let h = h.min(area.height);
-    Rect::new(
-        area.x + (area.width - w) / 2,
-        area.y + (area.height - h) / 2,
-        w,
-        h,
-    )
+    Rect::new(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h)
 }
 
 pub fn fmt_mmss(ms: u64) -> String {
@@ -243,10 +211,7 @@ pub fn fmt_min_floor(ms: u64) -> String {
 
 /// Key-hint footer: segments alternate key / description.
 pub fn hints(buf: &mut Buffer, area: Rect, y: i32, items: &[(&str, &str)]) {
-    let total: usize = items
-        .iter()
-        .map(|(k, d)| k.chars().count() + d.chars().count() + 4)
-        .sum();
+    let total: usize = items.iter().map(|(k, d)| k.chars().count() + d.chars().count() + 4).sum();
     let mut x = area.x as i32 + (area.width as i32 - total as i32 + 3) / 2;
     for (i, (k, d)) in items.iter().enumerate() {
         put(buf, x, y, k, bold(theme::TEXT));

@@ -2,8 +2,8 @@
 
 use super::board::{on_band, piece, seat_name};
 use super::{bold, clip, fg, group_color, panel, put, put_right, set_bg, theme};
-use crate::game::board::{self, BoardKind, Group, Kind};
 use crate::game::View;
+use crate::game::board::{self, BoardKind, Group, Kind};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -44,7 +44,8 @@ pub fn draw_deed(buf: &mut Buffer, x: i32, y: i32, pos: u8, b: BoardKind, view: 
     let prop = view.props[pos as usize];
     match sp.kind {
         Kind::Street => {
-            let owner_set = prop.owner.is_some_and(|o| grp.members().iter().all(|&m| view.props[m as usize].owner == Some(o)));
+            let owner_set =
+                prop.owner.is_some_and(|o| grp.members().iter().all(|&m| view.props[m as usize].owner == Some(o)));
             let h = prop.houses;
             line(buf, row, "Rent", money(sp.rent[0] as i64), prop.owner.is_some() && h == 0 && !owner_set);
             line(buf, row + 1, "With the colour set", money(2 * sp.rent[0] as i64), h == 0 && owner_set);
@@ -53,17 +54,29 @@ pub fn draw_deed(buf: &mut Buffer, x: i32, y: i32, pos: u8, b: BoardKind, view: 
                 line(buf, row + 1 + k as i32, &label, money(sp.rent[k as usize] as i64), h == k);
             }
             line(buf, row + 6, "With a HOTEL", money(sp.rent[5] as i64), h == 5);
-            put(buf, x0, row + 8, &format!("Each house or hotel costs {}", money(sp.house_cost as i64)), fg(theme::DIM));
+            put(
+                buf,
+                x0,
+                row + 8,
+                &format!("Each house or hotel costs {}", money(sp.house_cost as i64)),
+                fg(theme::DIM),
+            );
         }
         Kind::Railroad => {
-            let n = prop.owner.map(|o| board::RAILROADS.iter().filter(|&&r| view.props[r as usize].owner == Some(o)).count()).unwrap_or(0);
+            let n = prop
+                .owner
+                .map(|o| board::RAILROADS.iter().filter(|&&r| view.props[r as usize].owner == Some(o)).count())
+                .unwrap_or(0);
             for k in 1..=4usize {
                 let label = if k == 1 { "Rent".to_string() } else { format!("If {k} are owned") };
                 line(buf, row + k as i32 - 1, &label, money(25 << (k - 1)), n == k);
             }
         }
         Kind::Utility => {
-            let n = prop.owner.map(|o| board::UTILITIES.iter().filter(|&&r| view.props[r as usize].owner == Some(o)).count()).unwrap_or(0);
+            let n = prop
+                .owner
+                .map(|o| board::UTILITIES.iter().filter(|&&r| view.props[r as usize].owner == Some(o)).count())
+                .unwrap_or(0);
             put(buf, x0, row, "One utility owned:", fg(theme::TEXT));
             put(buf, x0, row + 1, "  rent is 4x the dice", if n == 1 { bold(theme::GOLD) } else { fg(theme::TEXT) });
             put(buf, x0, row + 3, "Both utilities owned:", fg(theme::TEXT));

@@ -1,10 +1,8 @@
-use arcade::anim::{
-    self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse,
-};
 use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::config;
 use crate::profile::MatchReward;
 use crate::sound::sfx;
+use arcade::anim::{self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse};
 use arcade::progress::after_xp;
 use arcade::ui::{self, bigtext, bold, fg, hints, put, put_centered, put_right, theme};
 use crossterm::event::{KeyCode, KeyEvent};
@@ -29,21 +27,11 @@ pub struct ResultsScreen {
 
 impl ResultsScreen {
     pub fn new(r: MatchReward, s: &Services) -> Self {
-        ResultsScreen {
-            r,
-            opened: s.now,
-            verdict_played: false,
-            levels_played: 0,
-            level_flash: None,
-        }
+        ResultsScreen { r, opened: s.now, verdict_played: false, levels_played: 0, level_flash: None }
     }
 
     fn end_ms(&self) -> u64 {
-        if self.r.xp > 0 {
-            XP_AT + XP_MS + 400
-        } else {
-            LINES_AT + 600
-        }
+        if self.r.xp > 0 { XP_AT + XP_MS + 400 } else { LINES_AT + 600 }
     }
 
     fn gained_so_far(&self, now: Instant) -> u64 {
@@ -64,11 +52,7 @@ impl ResultsScreen {
                 std::cmp::Ordering::Equal => sfx::SCORE,
             });
         }
-        let (level, _) = after_xp(
-            self.r.start_level,
-            self.r.start_xp,
-            self.gained_so_far(s.now),
-        );
+        let (level, _) = after_xp(self.r.start_level, self.r.start_xp, self.gained_so_far(s.now));
         let crossed = (level - self.r.start_level) as usize;
         if crossed > self.levels_played {
             self.levels_played = crossed;
@@ -106,11 +90,7 @@ impl ResultsScreen {
                 std::cmp::Ordering::Less => ("BOT WINS", theme::BOT),
                 std::cmp::Ordering::Equal => ("TIE", theme::DIM),
             };
-            let pop = ease_out_back(progress(
-                self.opened + Duration::from_millis(VERDICT_AT),
-                now,
-                400,
-            ));
+            let pop = ease_out_back(progress(self.opened + Duration::from_millis(VERDICT_AT), now, 400));
             let w = bigtext::width(text);
             let x = x0 + (c.width as i32 - w) / 2;
             let y = y0 + 2 + ((1.0 - pop) * 3.0) as i32;
@@ -134,13 +114,7 @@ impl ResultsScreen {
         put(buf, lx + 5, y0 + 9, &format!("{p:>3}"), bold(theme::TEXT));
         put(buf, lx + 9, y0 + 9, "  ·  ", fg(theme::FAINT));
         put(buf, lx + 14, y0 + 9, &format!("{b:<3}"), bold(theme::TEXT));
-        put(
-            buf,
-            lx + 19,
-            y0 + 9,
-            &format!("{} bot", r.difficulty.name()),
-            bold(theme::BOT),
-        );
+        put(buf, lx + 19, y0 + 9, &format!("{} bot", r.difficulty.name()), bold(theme::BOT));
         if el >= COUNT_MS {
             let margin = r.player.abs_diff(r.bot);
             let txt = match r.player.cmp(&r.bot) {
@@ -165,27 +139,15 @@ impl ResultsScreen {
                     crate::game::Difficulty::Hard => (100, "1"),
                 };
                 let margin = r.player - r.bot;
-                lines.push((
-                    format!("Win vs {} bot", r.difficulty.name()),
-                    format!("{base} XP"),
-                    theme::TEXT,
-                ));
-                lines.push((
-                    format!("Margin {margin} x {mult}"),
-                    format!("+{} XP", r.base_xp - base),
-                    theme::TEXT,
-                ));
+                lines.push((format!("Win vs {} bot", r.difficulty.name()), format!("{base} XP"), theme::TEXT));
+                lines.push((format!("Margin {margin} x {mult}"), format!("+{} XP", r.base_xp - base), theme::TEXT));
                 if r.doubled {
                     lines.push(("Double XP active".into(), "x2".into(), theme::ACCENT));
                 }
                 lines.push(("Total".into(), format!("{} XP", r.xp), theme::GOLD));
             } else {
                 lines.push(("No XP this time.".into(), String::new(), theme::DIM));
-                lines.push((
-                    "Losing never takes anything away.".into(),
-                    String::new(),
-                    theme::DIM,
-                ));
+                lines.push(("Losing never takes anything away.".into(), String::new(), theme::DIM));
                 lines.push(("Rematch?".into(), String::new(), theme::TEXT));
             }
             for (i, (l, v, color)) in lines.iter().enumerate() {
@@ -193,12 +155,7 @@ impl ResultsScreen {
                 if el < appear {
                     break;
                 }
-                let slide = 1.0
-                    - ease_out_cubic(progress(
-                        self.opened + Duration::from_millis(appear),
-                        now,
-                        250,
-                    ));
+                let slide = 1.0 - ease_out_cubic(progress(self.opened + Duration::from_millis(appear), now, 250));
                 let dx = (slide * 6.0) as i32;
                 put(buf, px + dx, py + 1 + i as i32, l, fg(*color));
                 put_right(buf, right + dx, py + 1 + i as i32, v, bold(*color));
@@ -214,44 +171,18 @@ impl ResultsScreen {
             let bar_w = 44u16;
             let total_w = label.len() as i32 + 2 + bar_w as i32 + 2 + 15;
             let lx = x0 + (c.width as i32 - total_w) / 2;
-            let flash = self
-                .level_flash
-                .map(|at| progress(at, now, 900))
-                .unwrap_or(1.0);
+            let flash = self.level_flash.map(|at| progress(at, now, 900)).unwrap_or(1.0);
             let lc = mix(Color::Rgb(255, 255, 255), theme::GOLD, flash);
             put(buf, lx, y, &label, bold(lc));
             let bx = lx + label.len() as i32 + 2;
-            ui::bar(
-                buf,
-                bx,
-                y,
-                bar_w,
-                xp as f32 / need as f32,
-                theme::ACCENT,
-                theme::PLAYER,
-            );
-            put(
-                buf,
-                bx + bar_w as i32 + 2,
-                y,
-                &format!("{xp} / {need} XP"),
-                fg(theme::TEXT),
-            );
+            ui::bar(buf, bx, y, bar_w, xp as f32 / need as f32, theme::ACCENT, theme::PLAYER);
+            put(buf, bx + bar_w as i32 + 2, y, &format!("{xp} / {need} XP"), fg(theme::TEXT));
 
             if self.levels_played > 0 {
-                let tokens: u64 = r
-                    .level_ups
-                    .iter()
-                    .take(self.levels_played)
-                    .map(|u| u.tokens)
-                    .sum();
+                let tokens: u64 = r.level_ups.iter().take(self.levels_played).map(|u| u.tokens).sum();
                 let txt = format!("LEVEL UP!  Level {level}  ·  +{tokens} tokens");
                 let x = x0 + (c.width as i32 - txt.len() as i32) / 2;
-                let lift = if flash < 1.0 {
-                    ((1.0 - flash) * 2.0) as i32
-                } else {
-                    0
-                };
+                let lift = if flash < 1.0 { ((1.0 - flash) * 2.0) as i32 } else { 0 };
                 ui::put_colored(
                     buf,
                     x,
@@ -264,11 +195,6 @@ impl ResultsScreen {
         }
 
         let done = el >= self.end_ms();
-        hints(
-            buf,
-            c,
-            y0 + 29,
-            &[("Enter", if done { "back to menu" } else { "skip" })],
-        );
+        hints(buf, c, y0 + 29, &[("Enter", if done { "back to menu" } else { "skip" })]);
     }
 }

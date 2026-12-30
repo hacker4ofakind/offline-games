@@ -82,16 +82,7 @@ impl Tables {
                 out
             })
             .collect();
-        let keeper_roll = all
-            .iter()
-            .map(|k| {
-                if size(k) == 5 {
-                    roll_lookup[key(k)]
-                } else {
-                    NONE
-                }
-            })
-            .collect();
+        let keeper_roll = all.iter().map(|k| if size(k) == 5 { roll_lookup[key(k)] } else { NONE }).collect();
         let roll_keeper = rolls.iter().map(|r| keeper_lookup[key(r)]).collect();
 
         let sub_keepers = rolls
@@ -99,13 +90,7 @@ impl Tables {
             .map(|r| {
                 let mut subs = Vec::new();
                 let mut s = [0u8; 7];
-                fn sub(
-                    face: usize,
-                    r: &[u8; 7],
-                    s: &mut [u8; 7],
-                    lookup: &[u16],
-                    out: &mut Vec<u16>,
-                ) {
+                fn sub(face: usize, r: &[u8; 7], s: &mut [u8; 7], lookup: &[u16], out: &mut Vec<u16>) {
                     if face == 7 {
                         out.push(lookup[key(s)]);
                         return;
@@ -121,10 +106,8 @@ impl Tables {
             })
             .collect();
 
-        let scores = rolls
-            .iter()
-            .map(|r| std::array::from_fn(|c| score_counts(Category::from_index(c), r) as u8))
-            .collect();
+        let scores =
+            rolls.iter().map(|r| std::array::from_fn(|c| score_counts(Category::from_index(c), r) as u8)).collect();
 
         Tables {
             empty_keeper: keeper_lookup[0],
@@ -169,10 +152,7 @@ impl Tables {
     /// Value of holding a roll with a choice still to make: pick the best keeper.
     pub fn best_keep(&self, k: &[f32; NUM_KEEPERS], out: &mut [f32; NUM_ROLLS]) {
         for r in 0..NUM_ROLLS {
-            out[r] = self.sub_keepers[r]
-                .iter()
-                .map(|&s| k[s as usize])
-                .fold(f32::NEG_INFINITY, f32::max);
+            out[r] = self.sub_keepers[r].iter().map(|&s| k[s as usize]).fold(f32::NEG_INFINITY, f32::max);
         }
     }
 

@@ -73,11 +73,7 @@ fn accent_mask(p: f32) -> (bool, bool, bool, usize) {
 
 pub fn draw_die(buf: &mut Buffer, x: i32, y: i32, look: DieLook) {
     let (mid, sides, corners, edge) = accent_mask(look.accent_progress);
-    let base = if look.bold_border {
-        bold(look.border)
-    } else {
-        fg(look.border)
-    };
+    let base = if look.bold_border { bold(look.border) } else { fg(look.border) };
     let acc = bold(look.accent);
     let pick = |on: bool| if on { acc } else { base };
     let (tl, tr, bl, br, h, v) = if look.single_line {

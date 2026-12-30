@@ -79,10 +79,38 @@ impl Badge {
     pub const ALL: [Badge; 32] = {
         use Badge::*;
         [
-            Rookie, Contender, Elite, Unreal, Speedrun, Blitz, Landslide, WireToWire, Comeback, LoneWolf, Unassisted,
-            SoloWipe, Tycoon, Hotelier, Logistician, Jackpot, Antisocial, Veteran1, Veteran2, Veteran3, Landlord1,
-            Landlord2, Landlord3, Developer1, Developer2, Developer3, Regular1, Regular2, Regular3, Champion1,
-            Champion2, Champion3,
+            Rookie,
+            Contender,
+            Elite,
+            Unreal,
+            Speedrun,
+            Blitz,
+            Landslide,
+            WireToWire,
+            Comeback,
+            LoneWolf,
+            Unassisted,
+            SoloWipe,
+            Tycoon,
+            Hotelier,
+            Logistician,
+            Jackpot,
+            Antisocial,
+            Veteran1,
+            Veteran2,
+            Veteran3,
+            Landlord1,
+            Landlord2,
+            Landlord3,
+            Developer1,
+            Developer2,
+            Developer3,
+            Regular1,
+            Regular2,
+            Regular3,
+            Champion1,
+            Champion2,
+            Champion3,
         ]
     };
 
@@ -158,7 +186,9 @@ impl Badge {
             Veteran1 | Veteran2 | Veteran3 => career("wins"),
             Landlord1 | Landlord2 | Landlord3 => career("rent collected"),
             Developer1 | Developer2 | Developer3 => career("houses and hotels built"),
-            Regular1 | Regular2 | Regular3 => format!("Complete {} daily challenges.", self.target().map_or(0, |t| t.1)),
+            Regular1 | Regular2 | Regular3 => {
+                format!("Complete {} daily challenges.", self.target().map_or(0, |t| t.1))
+            }
             Champion1 | Champion2 | Champion3 => {
                 format!("Finish {} daily challenges worth the most of everyone.", self.target().map_or(0, |t| t.1))
             }
@@ -257,24 +287,15 @@ impl Career {
 
 /// Career tiers the stats have reached.
 pub fn career(st: &Stats) -> Vec<Badge> {
-    Badge::ALL
-        .into_iter()
-        .filter(|b| b.target().is_some_and(|(c, need)| c.value(st) >= need))
-        .collect()
+    Badge::ALL.into_iter().filter(|b| b.target().is_some_and(|(c, need)| c.value(st) >= need)).collect()
 }
 
 /// Feats on the board right now, in a match (the view is the board right
 /// after an event).
 pub fn moments(m: &Match, v: &View) -> Vec<Badge> {
     let mine = |p: u8| v.props[p as usize].owner == Some(HUMAN);
-    let sets: Vec<Group> = Group::STREETS
-        .into_iter()
-        .filter(|g| g.members().iter().all(|&p| mine(p)))
-        .collect();
-    let hotel_sets = sets
-        .iter()
-        .filter(|g| g.members().iter().all(|&p| v.props[p as usize].houses == 5))
-        .count();
+    let sets: Vec<Group> = Group::STREETS.into_iter().filter(|g| g.members().iter().all(|&p| mine(p))).collect();
+    let hotel_sets = sets.iter().filter(|g| g.members().iter().all(|&p| v.props[p as usize].houses == 5)).count();
     let mut out = Vec::new();
     if sets.len() >= config::BADGE_TYCOON_SETS {
         out.push(Badge::Tycoon);
@@ -312,11 +333,7 @@ pub fn wins(m: &Match, margin: i64) -> Vec<Badge> {
     }
     let rounds = g.human_turns;
     let lead = &m.recap.leading;
-    let longest_behind = lead
-        .split(|&ahead| ahead)
-        .map(|run| run.len() as u32)
-        .max()
-        .unwrap_or(0);
+    let longest_behind = lead.split(|&ahead| ahead).map(|run| run.len() as u32).max().unwrap_or(0);
     let feats = [
         (rounds < config::BADGE_SPEEDRUN_ROUNDS, Badge::Speedrun),
         (rounds < config::BADGE_BLITZ_ROUNDS, Badge::Blitz),
@@ -371,7 +388,16 @@ mod tests {
         m.advice.used = 0;
         m.bankrupt_xp = vec![(1, 0), (2, 0), (3, 0)];
         let got = wins(&m, 5000);
-        for b in [Badge::Unreal, Badge::Speedrun, Badge::Blitz, Badge::Landslide, Badge::WireToWire, Badge::LoneWolf, Badge::Unassisted, Badge::SoloWipe] {
+        for b in [
+            Badge::Unreal,
+            Badge::Speedrun,
+            Badge::Blitz,
+            Badge::Landslide,
+            Badge::WireToWire,
+            Badge::LoneWolf,
+            Badge::Unassisted,
+            Badge::SoloWipe,
+        ] {
             assert!(got.contains(&b), "{b:?} in {got:?}");
         }
         // The same match on Medium: just the ladder.

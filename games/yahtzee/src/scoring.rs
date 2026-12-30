@@ -99,12 +99,7 @@ pub fn score_counts(cat: Category, counts: &[u8; 7]) -> u32 {
     let max_same = *counts[1..=6].iter().max().unwrap();
     let has_run = |from: usize, len: usize| (from..from + len).all(|f| counts[f] > 0);
     match cat {
-        Category::Ones
-        | Category::Twos
-        | Category::Threes
-        | Category::Fours
-        | Category::Fives
-        | Category::Sixes => {
+        Category::Ones | Category::Twos | Category::Threes | Category::Fours | Category::Fives | Category::Sixes => {
             let face = cat.index() + 1;
             face as u32 * counts[face] as u32
         }
@@ -182,11 +177,7 @@ impl Scorecard {
     }
 
     pub fn bonus(&self) -> u32 {
-        if self.upper_sum() >= UPPER_BONUS_THRESHOLD {
-            UPPER_BONUS
-        } else {
-            0
-        }
+        if self.upper_sum() >= UPPER_BONUS_THRESHOLD { UPPER_BONUS } else { 0 }
     }
 
     pub fn lower_sum(&self) -> u32 {
@@ -207,11 +198,7 @@ impl Scorecard {
 
     /// Bit `i` set = category `i` already used.
     pub fn mask(&self) -> u16 {
-        self.scores
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.is_some())
-            .fold(0, |m, (i, _)| m | (1 << i))
+        self.scores.iter().enumerate().filter(|(_, s)| s.is_some()).fold(0, |m, (i, _)| m | (1 << i))
     }
 
     pub fn open(&self) -> impl Iterator<Item = Category> + '_ {

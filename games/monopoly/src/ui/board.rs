@@ -3,11 +3,11 @@
 //! across a completed set, houses popping in).
 
 use super::{bigtext, bold, clip, contrast, fg, group_color, put, set_bg, theme};
-use arcade::anim::{ease_out_back, mix, pulse};
 use crate::config::SKINS;
-use crate::game::board::{self, BoardKind, Group, Kind, JAIL};
+use crate::game::board::{self, BoardKind, Group, JAIL, Kind};
 use crate::game::{HUMAN, View};
 use crate::match_state::BOT_NAMES;
+use arcade::anim::{ease_out_back, mix, pulse};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -78,14 +78,7 @@ impl BoardLayout {
         let hc = ((h - 2 - 9 * he) / 2).max(7);
         let we = ((w - 10 - 26) / 9).max(8);
         let wc = ((w - 10 - 9 * we) / 2).max(13);
-        let mut l = BoardLayout {
-            x: 0,
-            y: 0,
-            wc,
-            hc,
-            we,
-            he,
-        };
+        let mut l = BoardLayout { x: 0, y: 0, wc, hc, we, he };
         l.x = area.x as i32 + (w - l.width()).max(0) / 2;
         l.y = area.y as i32 + (h - l.height()).max(0) / 2;
         l
@@ -192,24 +185,10 @@ fn center_text(buf: &mut Buffer, x: i32, w: i32, y: i32, s: &str, style: Style) 
 }
 
 pub fn draw_board(buf: &mut Buffer, l: &BoardLayout, d: &BoardDraw) {
-    let whole = Cell {
-        x: l.x,
-        y: l.y,
-        w: l.width(),
-        h: l.height(),
-    };
+    let whole = Cell { x: l.x, y: l.y, w: l.width(), h: l.height() };
     fill(buf, whole, theme::BOARD_BG);
     let c = l.center();
-    fill(
-        buf,
-        Cell {
-            x: c.x as i32,
-            y: c.y as i32,
-            w: c.width as i32,
-            h: c.height as i32,
-        },
-        theme::CENTER_BG,
-    );
+    fill(buf, Cell { x: c.x as i32, y: c.y as i32, w: c.width as i32, h: c.height as i32 }, theme::CENTER_BG);
     for pos in 0..40u8 {
         draw_cell(buf, l, d, pos);
     }
@@ -269,20 +248,12 @@ fn draw_cell(buf: &mut Buffer, l: &BoardLayout, d: &BoardDraw, pos: u8) {
             let (glyph, color) = piece(o, d.skin);
             let fade = d.fade.get(o as usize).copied().unwrap_or(0.0);
             if prop.mortgaged {
-                Some((
-                    format!("{glyph} mortg."),
-                    Style::new().fg(theme::FAINT).add_modifier(Modifier::ITALIC),
-                ))
+                Some((format!("{glyph} mortg."), Style::new().fg(theme::FAINT).add_modifier(Modifier::ITALIC)))
             } else {
-                Some((
-                    format!("{glyph} {}", seat_name(o)),
-                    bold(mix(color, theme::FAINT, fade)),
-                ))
+                Some((format!("{glyph} {}", seat_name(o)), bold(mix(color, theme::FAINT, fade))))
             }
         }
-        (Kind::Street | Kind::Railroad | Kind::Utility, None) => {
-            Some((money(sp.price as i64), fg(theme::DIM)))
-        }
+        (Kind::Street | Kind::Railroad | Kind::Utility, None) => Some((money(sp.price as i64), fg(theme::DIM))),
         (Kind::Tax(t), _) => Some((format!("Pay {}", money(t as i64)), fg(theme::DIM))),
         _ => None,
     };
@@ -425,7 +396,8 @@ fn draw_houses(buf: &mut Buffer, x: i32, y: i32, h: u8, pop: f32) {
     }
     let popping = pop < 1.0;
     if h == 5 {
-        let color = if popping { mix(Color::Rgb(255, 255, 255), theme::HOTEL, ease_out_back(pop)) } else { theme::HOTEL };
+        let color =
+            if popping { mix(Color::Rgb(255, 255, 255), theme::HOTEL, ease_out_back(pop)) } else { theme::HOTEL };
         put(buf, x, y, "■", bold(color));
         if popping && pop < 0.6 {
             put(buf, x + 1, y, "✦", bold(theme::GOLD));
@@ -506,7 +478,8 @@ fn draw_corner(buf: &mut Buffer, c: Cell, d: &BoardDraw, pos: u8, bg: Color) {
             center_text(buf, c.x, c.w, y + 2, "▄█▀▀█▄", fg(theme::CALM));
             center_text(buf, c.x, c.w, y + 3, "▀◉▀▀◉▀", fg(theme::DIM));
             if d.show_pot {
-                let glow = if d.view.pot > 0 { mix(theme::GOLD, theme::TEXT, 0.3 * pulse(d.t, 2.0)) } else { theme::FAINT };
+                let glow =
+                    if d.view.pot > 0 { mix(theme::GOLD, theme::TEXT, 0.3 * pulse(d.t, 2.0)) } else { theme::FAINT };
                 center_text(buf, c.x, c.w, y + 4, &format!("Pot {}", money(d.view.pot)), bold(glow));
             }
         }

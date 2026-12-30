@@ -218,10 +218,7 @@ mod tests {
     #[test]
     fn turn_flow() {
         let mut m = Match::new(Difficulty::Easy);
-        assert!(
-            m.place(Category::Any).is_none(),
-            "can't score before rolling"
-        );
+        assert!(m.place(Category::Any).is_none(), "can't score before rolling");
         m.roll();
         m.roll();
         m.roll();
@@ -280,9 +277,6 @@ mod tests {
         m.roll();
         m.roll();
         m.roll();
-        assert!(
-            !m.wait_token_eligible(0),
-            "only once per match / only the next round"
-        );
+        assert!(!m.wait_token_eligible(0), "only once per match / only the next round");
     }
 }

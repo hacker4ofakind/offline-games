@@ -49,12 +49,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings {
-            audio: Audio::default(),
-            board: BoardKind::Us,
-            bot_speed: BotSpeed::Normal,
-            grudges: true,
-        }
+        Settings { audio: Audio::default(), board: BoardKind::Us, bot_speed: BotSpeed::Normal, grudges: true }
     }
 }
 

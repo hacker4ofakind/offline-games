@@ -16,11 +16,7 @@ pub fn ease_out_cubic(t: f32) -> f32 {
 
 pub fn ease_in_out(t: f32) -> f32 {
     let t = clamp01(t);
-    if t < 0.5 {
-        4.0 * t * t * t
-    } else {
-        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
-    }
+    if t < 0.5 { 4.0 * t * t * t } else { 1.0 - (-2.0 * t + 2.0).powi(3) / 2.0 }
 }
 
 pub fn ease_out_back(t: f32) -> f32 {
@@ -57,11 +53,7 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
     let t = clamp01(t);
     let (ar, ag, ab) = rgb(a);
     let (br, bg, bb) = rgb(b);
-    Color::Rgb(
-        lerp(ar, br, t).round() as u8,
-        lerp(ag, bg, t).round() as u8,
-        lerp(ab, bb, t).round() as u8,
-    )
+    Color::Rgb(lerp(ar, br, t).round() as u8, lerp(ag, bg, t).round() as u8, lerp(ab, bb, t).round() as u8)
 }
 
 pub fn hsv(h: f32, s: f32, v: f32) -> Color {

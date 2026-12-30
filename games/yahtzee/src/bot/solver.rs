@@ -77,12 +77,7 @@ impl Strategy {
         if bytes.len() != MAGIC.len() + STATES * 4 || &bytes[..MAGIC.len()] != MAGIC {
             return None;
         }
-        let ev: Vec<f32> = bytes[MAGIC.len()..]
-            .as_chunks()
-            .0
-            .iter()
-            .map(|c| f32::from_le_bytes(*c))
-            .collect();
+        let ev: Vec<f32> = bytes[MAGIC.len()..].as_chunks().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
         let s = Strategy { ev };
         // Sanity check: a perfect player averages ~245.9 with these rules.
         let e = s.expected_game_score();
@@ -116,11 +111,7 @@ fn state_value(t: &Tables, ev: &[f32], mask: u16, upper: u32) -> f32 {
             let next = (mask | (1 << c)) as usize * 64;
             let val = if c < 6 {
                 let nu = (upper + s).min(CAP);
-                let bonus = if upper < CAP && nu >= CAP {
-                    UPPER_BONUS
-                } else {
-                    0
-                };
+                let bonus = if upper < CAP && nu >= CAP { UPPER_BONUS } else { 0 };
                 (s + bonus) as f32 + ev[next + nu as usize]
             } else {
                 s as f32 + ev[next + upper as usize]

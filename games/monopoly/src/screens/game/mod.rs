@@ -6,14 +6,12 @@
 
 mod auction;
 mod log;
-mod remarks;
 mod property;
+mod remarks;
 mod render;
 mod trade;
 mod worker;
 
-use arcade::Progression;
-use arcade::anim::{elapsed_ms, progress};
 use crate::app::{ModalKind, Nav, Screen, Services, finish_match, to_menu};
 use crate::bot::advice;
 use crate::config::{self, AdviceKind};
@@ -25,6 +23,8 @@ use crate::match_state::Match;
 use crate::screens::results::ResultsScreen;
 use crate::sound::sfx;
 use crate::ui::theme;
+use arcade::Progression;
+use arcade::anim::{elapsed_ms, progress};
 use crossterm::event::{KeyCode, KeyEvent};
 use property::PropertyView;
 use rand::RngExt;
@@ -34,7 +34,6 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 use trade::{HintState, TradeEditor};
 use worker::Worker;
-
 
 struct Step {
     event: Event,
@@ -145,11 +144,7 @@ impl GameScreen {
         let m = s.save.current_match.as_ref().expect("a match");
         let view = m.game.view();
         let cash_shown = view.players.iter().map(|p| p.cash as f32).collect();
-        let bankrupt_at = view
-            .players
-            .iter()
-            .map(|p| p.bankrupt.then(|| now - Duration::from_secs(10)))
-            .collect();
+        let bankrupt_at = view.players.iter().map(|p| p.bankrupt.then(|| now - Duration::from_secs(10))).collect();
         let dice = (m.game.dice.0 > 0).then(|| DiceShow {
             a: m.game.dice.0,
             b: m.game.dice.1,
@@ -184,8 +179,7 @@ impl GameScreen {
             closing: None,
             game_over_at: None,
             banner_at: now,
-            fresh_turn: (m.game.phase == Phase::PreRoll && m.game.manage_count == 0)
-                .then_some(m.game.turn_no),
+            fresh_turn: (m.game.phase == Phase::PreRoll && m.game.manage_count == 0).then_some(m.game.turn_no),
             time_up_at: None,
             rolloff_start: now,
             rolloff_sounded: 0,
@@ -203,11 +197,7 @@ impl GameScreen {
     }
 
     fn say(&mut self, text: impl Into<String>, color: Color, now: Instant) {
-        self.message = Some(Msg {
-            text: text.into(),
-            color,
-            at: now,
-        });
+        self.message = Some(Msg { text: text.into(), color, at: now });
     }
 
     fn nope(&mut self, text: impl Into<String>, now: Instant) {
@@ -250,9 +240,7 @@ impl GameScreen {
         }
         // While you watch from the sidelines any turn boundary will do.
         match self.time_up_at {
-            Some((owner, turn)) => {
-                g.turn_no > turn && (g.current() == HUMAN || owner == HUMAN || g.spectating())
-            }
+            Some((owner, turn)) => g.turn_no > turn && (g.current() == HUMAN || owner == HUMAN || g.spectating()),
             None => g.current() == HUMAN || g.spectating(),
         }
     }
@@ -474,12 +462,7 @@ impl GameScreen {
             if let Some(entry) = m.log.last_mut() {
                 entry.remark = said;
             }
-            self.queue.push_back(Step {
-                event,
-                view,
-                owner: self.turn_owner,
-                turn: self.turn_seen,
-            });
+            self.queue.push_back(Step { event, view, owner: self.turn_owner, turn: self.turn_seen });
         }
         // Totals may have crossed a career tier.
         let career = if daily { Vec::new() } else { s.save.profile.award_career(wall) };
@@ -519,7 +502,11 @@ impl GameScreen {
         let human = step.owner == HUMAN;
         let base = match &step.event {
             Event::TurnStart { .. } => {
-                if human { 0 } else { 450 }
+                if human {
+                    0
+                } else {
+                    450
+                }
             }
             Event::Dice { .. } => config::DICE_TUMBLE_MS + 220,
             Event::Move { steps, .. } => steps.unsigned_abs() as u64 * config::HOP_MS + 120,
@@ -598,11 +585,7 @@ impl GameScreen {
                 self.view = step.view;
             } else {
                 self.hop_ticks = 0;
-                self.current = Some(Running {
-                    step,
-                    start: now,
-                    end: now + Duration::from_millis(dur),
-                });
+                self.current = Some(Running { step, start: now, end: now + Duration::from_millis(dur) });
             }
         }
     }
@@ -822,7 +805,13 @@ impl GameScreen {
                     let seed = rand::random::<u64>();
                     std::thread::spawn(move || {
                         use crate::bot::rollout::{self, Variant};
-                        let vals = rollout::evaluate(&game, HUMAN, &[Variant::Base, Variant::Trade(t)], config::HARD_ROLLOUTS, seed);
+                        let vals = rollout::evaluate(
+                            &game,
+                            HUMAN,
+                            &[Variant::Base, Variant::Trade(t)],
+                            config::HARD_ROLLOUTS,
+                            seed,
+                        );
                         let _ = tx.send(vals[1] - vals[0] > config::GRUDGE_GOOD_TRADE_EDGE);
                     });
                     self.verdicts.push((bot, rx));

@@ -51,10 +51,7 @@ fn glyph(ch: char) -> &'static [&'static str; 5] {
 
 pub fn width(text: &str) -> i32 {
     let n = text.chars().count() as i32;
-    text.chars()
-        .map(|c| glyph(c)[0].chars().count() as i32)
-        .sum::<i32>()
-        + (n - 1).max(0)
+    text.chars().map(|c| glyph(c)[0].chars().count() as i32).sum::<i32>() + (n - 1).max(0)
 }
 
 /// Draws `text` with its top-left at (x, y). `color(col, row)` picks each
@@ -68,13 +65,7 @@ pub fn draw(buf: &mut Buffer, x: i32, y: i32, text: &str, color: impl Fn(i32, i3
             for (i, c) in line.chars().enumerate() {
                 if c != ' ' {
                     let col = cx + i as i32;
-                    put(
-                        buf,
-                        x + col,
-                        y + row as i32,
-                        "█",
-                        Style::new().fg(color(col, row as i32)),
-                    );
+                    put(buf, x + col, y + row as i32, "█", Style::new().fg(color(col, row as i32)));
                 }
             }
         }
@@ -83,14 +74,7 @@ pub fn draw(buf: &mut Buffer, x: i32, y: i32, text: &str, color: impl Fn(i32, i3
 }
 
 /// Draws with a one-cell drop shadow.
-pub fn draw_shadowed(
-    buf: &mut Buffer,
-    x: i32,
-    y: i32,
-    text: &str,
-    shadow: Color,
-    color: impl Fn(i32, i32) -> Color,
-) {
+pub fn draw_shadowed(buf: &mut Buffer, x: i32, y: i32, text: &str, shadow: Color, color: impl Fn(i32, i32) -> Color) {
     draw(buf, x + 1, y + 1, text, |_, _| shadow);
     draw(buf, x, y, text, color);
 }

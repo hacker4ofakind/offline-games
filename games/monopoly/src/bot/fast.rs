@@ -31,19 +31,11 @@ pub fn decide(g: &Game, me: u8) -> Action {
         Phase::Buy { pos } => {
             let price = board::price(*pos);
             let completes = g.owned_in_group(me, group_of(*pos)) + 1 == group_of(*pos).members().len();
-            if cash - price >= 80 || (completes && cash >= price) {
-                Action::Buy
-            } else {
-                Action::Decline
-            }
+            if cash - price >= 80 || (completes && cash >= price) { Action::Buy } else { Action::Decline }
         }
         Phase::Auction(a) => {
             let bid = a.high + 10;
-            if bid <= board::price(a.pos) && bid <= cash - 60 {
-                Action::Bid(bid)
-            } else {
-                Action::Pass
-            }
+            if bid <= board::price(a.pos) && bid <= cash - 60 { Action::Bid(bid) } else { Action::Pass }
         }
         Phase::Pay(_) => Action::Pay,
         Phase::Debt(p) => common::settle_debt(g, me, p),

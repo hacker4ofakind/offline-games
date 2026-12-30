@@ -108,23 +108,30 @@ impl Recap {
     pub fn lines(&self, b: BoardKind, won: bool) -> Vec<(String, String)> {
         let mut v: Vec<(&str, String)> = Vec::new();
         let best_square = (0..self.rent_by_square.len()).max_by_key(|&p| self.rent_by_square[p]);
-        v.push(("Rent earned", match best_square.filter(|&p| self.rent_by_square[p] > 0) {
-            Some(p) => {
-                let total: i64 = self.rent_by_square.iter().sum();
-                format!("{} of {}, most from {}.", b.money(self.rent_by_square[p]), b.money(total), b.name(p as u8))
-            }
-            None => "none.".to_string(),
-        }));
-        v.push(("Rent paid", match (0..self.rent_paid_to.len()).max_by_key(|&o| self.rent_paid_to[o]) {
-            Some(o) if self.rent_paid_to[o] > 0 => {
-                let total: i64 = self.rent_paid_to.iter().sum();
-                format!("{} of {}, most to {}.", b.money(self.rent_paid_to[o]), b.money(total), seat_name(o as u8))
-            }
-            _ => "none.".to_string(),
-        }));
+        v.push((
+            "Rent earned",
+            match best_square.filter(|&p| self.rent_by_square[p] > 0) {
+                Some(p) => {
+                    let total: i64 = self.rent_by_square.iter().sum();
+                    format!("{} of {}, most from {}.", b.money(self.rent_by_square[p]), b.money(total), b.name(p as u8))
+                }
+                None => "none.".to_string(),
+            },
+        ));
+        v.push((
+            "Rent paid",
+            match (0..self.rent_paid_to.len()).max_by_key(|&o| self.rent_paid_to[o]) {
+                Some(o) if self.rent_paid_to[o] > 0 => {
+                    let total: i64 = self.rent_paid_to.iter().sum();
+                    format!("{} of {}, most to {}.", b.money(self.rent_paid_to[o]), b.money(total), seat_name(o as u8))
+                }
+                _ => "none.".to_string(),
+            },
+        ));
         let describe = |t: &TradeNote| {
             let sign = if t.gain >= 0 { "+" } else { "-" };
-            let mut s = format!("round {}, {}, {sign}{} face value", t.round, seat_name(t.partner), b.money(t.gain.abs()));
+            let mut s =
+                format!("round {}, {}, {sign}{} face value", t.round, seat_name(t.partner), b.money(t.gain.abs()));
             if let Some(g) = t.completed {
                 s.push_str(&format!(", completed your {} set", g.name().to_lowercase()));
             }
@@ -137,7 +144,8 @@ impl Recap {
             (Some(t), 1) => v.push(("Only trade", describe(t))),
             (Some(t), _) => {
                 v.push(("Best trade", describe(t)));
-                if let Some(w) = self.trades.iter().filter(|w| *w != t).min_by_key(|w| (w.completed.is_some(), w.gain)) {
+                if let Some(w) = self.trades.iter().filter(|w| *w != t).min_by_key(|w| (w.completed.is_some(), w.gain))
+                {
                     v.push(("Worst trade", describe(w)));
                 }
             }

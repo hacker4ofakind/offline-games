@@ -56,9 +56,7 @@ pub fn decide(brain: &mut Brain, g: &Game, me: u8) -> Action {
             let n = grp.members().len();
             let completes = g.owned_in_group(me, grp) + 1 == n;
             let blocks = common::opponents(g, me).any(|o| g.owned_in_group(o, grp) + 1 == n);
-            let buy = (completes && cash >= price)
-                || cash - price >= reserve
-                || (blocks && cash - price >= 50);
+            let buy = (completes && cash >= price) || cash - price >= reserve || (blocks && cash - price >= 50);
             if buy { Action::Buy } else { Action::Decline }
         }
         Phase::Auction(a) => {
@@ -108,8 +106,7 @@ fn manage(g: &Game, me: u8, reserve: i64) -> Option<Action> {
     let mut options = common::buildable(g, me);
     options.sort_by(|&a, &b| {
         let (ha, hb) = (g.props[a as usize].houses, g.props[b as usize].houses);
-        ha.cmp(&hb)
-            .then(tier(group_of(b)).total_cmp(&tier(group_of(a))))
+        ha.cmp(&hb).then(tier(group_of(b)).total_cmp(&tier(group_of(a))))
     });
     // Out for revenge: right where you're about to land first.
     if common::spite_build(g, me) {
@@ -132,18 +129,14 @@ fn manage(g: &Game, me: u8, reserve: i64) -> Option<Action> {
         return Some(a);
     }
     // Lift mortgages when comfortable, sets first.
-    let mut mortgaged: Vec<u8> = board::ownables()
-        .filter(|&p| g.props[p as usize].owner == Some(me) && g.props[p as usize].mortgaged)
-        .collect();
+    let mut mortgaged: Vec<u8> =
+        board::ownables().filter(|&p| g.props[p as usize].owner == Some(me) && g.props[p as usize].mortgaged).collect();
     mortgaged.sort_by_key(|&p| !g.owns_group(me, group_of(p)));
     // Don't lift what it just mortgaged to build.
     if style.mortgage_to_build && can_build_more {
         mortgaged.retain(|&p| g.owns_group(me, group_of(p)));
     }
-    mortgaged
-        .into_iter()
-        .find(|&p| cash - board::unmortgage_cost(p) >= reserve + 150)
-        .map(Action::Unmortgage)
+    mortgaged.into_iter().find(|&p| cash - board::unmortgage_cost(p) >= reserve + 150).map(Action::Unmortgage)
 }
 
 /// For the property that completes one of its sets: a one-for-one swap

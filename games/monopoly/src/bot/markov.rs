@@ -6,7 +6,7 @@
 //! square is landed on per turn.
 
 use crate::game::LandMode;
-use crate::game::board::{self, Kind, JAIL, RAILROADS, UTILITIES};
+use crate::game::board::{self, JAIL, Kind, RAILROADS, UTILITIES};
 use crate::game::cards::{self, DeckKind, Effect};
 use std::sync::OnceLock;
 
@@ -40,10 +40,7 @@ pub fn tables() -> &'static Tables {
     T.get_or_init(|| {
         let (s, js) = solve(JailStrategy::Short);
         let (l, jl) = solve(JailStrategy::Long);
-        Tables {
-            land: [s, l],
-            jailed: [js, jl],
-        }
+        Tables { land: [s, l], jailed: [js, jl] }
     })
 }
 
@@ -66,18 +63,8 @@ pub fn resolve(pos: u8, p: f64, out: &mut Vec<(u8, f64, bool, LandMode)>) {
     for card in 0..cards::DECK_SIZE {
         match cards::effect(deck, card) {
             Effect::AdvanceTo(t) => out.push((t, q, false, LandMode::Normal)),
-            Effect::NearestRailroad => out.push((
-                board::nearest(pos, &RAILROADS),
-                q,
-                false,
-                LandMode::CardRailroad,
-            )),
-            Effect::NearestUtility => out.push((
-                board::nearest(pos, &UTILITIES),
-                q,
-                false,
-                LandMode::CardUtility,
-            )),
+            Effect::NearestRailroad => out.push((board::nearest(pos, &RAILROADS), q, false, LandMode::CardRailroad)),
+            Effect::NearestUtility => out.push((board::nearest(pos, &UTILITIES), q, false, LandMode::CardUtility)),
             Effect::Back3 => resolve((pos + 37) % 40, q, out),
             Effect::GoToJail => out.push((JAIL, q, true, LandMode::Normal)),
             _ => out.push((pos, q, false, LandMode::Normal)),
@@ -138,8 +125,7 @@ fn transitions(state: usize, strategy: JailStrategy) -> Vec<(usize, f64, u8, boo
 }
 
 fn solve(strategy: JailStrategy) -> ([f64; 40], f64) {
-    let trans: Vec<Vec<(usize, f64, u8, bool)>> =
-        (0..STATES).map(|s| transitions(s, strategy)).collect();
+    let trans: Vec<Vec<(usize, f64, u8, bool)>> = (0..STATES).map(|s| transitions(s, strategy)).collect();
     let mut pi = vec![1.0 / STATES as f64; STATES];
     for _ in 0..4000 {
         let mut next = vec![0.0; STATES];
@@ -269,9 +255,7 @@ mod tests {
             let total: f64 = land.iter().sum();
             assert!((1.1..1.25).contains(&total), "{total}");
             // Illinois is the most landed-on property, as is well known.
-            let best = board::ownables()
-                .max_by(|&a, &b| land[a as usize].total_cmp(&land[b as usize]))
-                .unwrap();
+            let best = board::ownables().max_by(|&a, &b| land[a as usize].total_cmp(&land[b as usize])).unwrap();
             assert_eq!(best, 24, "{strategy:?}");
             // The orange set out-earns its neighbours per turn.
             let set = |g: &[u8]| g.iter().map(|&p| land[p as usize]).sum::<f64>();

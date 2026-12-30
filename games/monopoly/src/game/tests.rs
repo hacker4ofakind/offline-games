@@ -89,10 +89,7 @@ fn building_must_be_even() {
     give(&mut g, 0, &[9]);
     set_turn(&mut g, 0);
     g.apply(0, Action::Build(6)).unwrap();
-    assert_eq!(
-        g.apply(0, Action::Build(6)),
-        Err("build evenly: the other streets in the set come first")
-    );
+    assert_eq!(g.apply(0, Action::Build(6)), Err("build evenly: the other streets in the set come first"));
     g.apply(0, Action::Build(8)).unwrap();
     g.apply(0, Action::Build(9)).unwrap();
     g.apply(0, Action::Build(6)).unwrap();
@@ -128,10 +125,7 @@ fn housing_shortage() {
     let mut g = game();
     give(&mut g, 0, &[1, 3]);
     g.houses = 0;
-    assert_eq!(
-        g.can_build(0, 1),
-        Err("housing shortage: the bank has no houses left")
-    );
+    assert_eq!(g.can_build(0, 1), Err("housing shortage: the bank has no houses left"));
     // Hotels are separate: four houses on both still allows a hotel.
     g.props[1].houses = 4;
     g.props[3].houses = 4;
@@ -578,10 +572,7 @@ fn rolloff_orders_everyone() {
         let first = &g.rolloff[0];
         let best = first.iter().map(|r| r.1 + r.2).max().unwrap();
         let winner = first.iter().find(|r| r.0 == g.order[0]).unwrap();
-        assert!(
-            winner.1 + winner.2 == best,
-            "the first player rolled highest in the first round"
-        );
+        assert!(winner.1 + winner.2 == best, "the first player rolled highest in the first round");
     }
 }
 

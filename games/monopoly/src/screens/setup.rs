@@ -1,6 +1,5 @@
 //! Match setup: difficulty (which bots you face) and this match's house rules.
 
-use arcade::anim::{ease_out_back, mix, progress, pulse};
 use crate::app::{ModalKind, Nav, Screen, Services, begin_match, render_status_strip, to_menu};
 use crate::config;
 use crate::game::Rules;
@@ -9,6 +8,7 @@ use crate::screens::game::GameScreen;
 use crate::sound::sfx;
 use crate::ui::board::piece;
 use crate::ui::{self, bold, fg, hints, put, put_centered, theme};
+use arcade::anim::{ease_out_back, mix, progress, pulse};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -183,27 +183,9 @@ impl SetupScreen {
                 put(buf, x + 17, y + 6 + j as i32, config::BOT_STYLES[j].name(), fg(theme::DIM));
             }
             put(buf, x, y + 10, "Win", fg(theme::DIM));
-            put(
-                buf,
-                x + 4,
-                y + 10,
-                &format!("{} XP", config::win_base_xp(d)),
-                bold(theme::GOLD),
-            );
-            put(
-                buf,
-                x,
-                y + 11,
-                &format!("+{} XP per 100 margin", config::margin_xp_per_100(d)),
-                fg(theme::GOLD),
-            );
-            put(
-                buf,
-                x,
-                y + 12,
-                &format!("+{} XP per round under 100", config::speed_bonus_mult(d)),
-                fg(theme::GOLD),
-            );
+            put(buf, x + 4, y + 10, &format!("{} XP", config::win_base_xp(d)), bold(theme::GOLD));
+            put(buf, x, y + 11, &format!("+{} XP per 100 margin", config::margin_xp_per_100(d)), fg(theme::GOLD));
+            put(buf, x, y + 12, &format!("+{} XP per round under 100", config::speed_bonus_mult(d)), fg(theme::GOLD));
             let st = &s.save.profile.stats.by_difficulty[i];
             put(buf, x, y + 14, &format!("Your record: {}W {}L", st.wins, st.losses), fg(theme::DIM));
         }
@@ -213,14 +195,24 @@ impl SetupScreen {
         let rw = 104i32;
         let rx = c.x as i32 + (c.width as i32 - rw) / 2;
         let rr = Rect::new(rx as u16, ry as u16, rw as u16, 9);
-        ui::panel(buf, rr, if self.focus > 0 { theme::GOLD } else { theme::PANEL }, Some(("HOUSE RULES FOR THIS MATCH", theme::TEXT)), None);
+        ui::panel(
+            buf,
+            rr,
+            if self.focus > 0 { theme::GOLD } else { theme::PANEL },
+            Some(("HOUSE RULES FOR THIS MATCH", theme::TEXT)),
+            None,
+        );
         let go_rule = format!("{} for landing exactly on GO", b.money(config::GO_LANDING_SALARY));
         let r = &self.rules;
         let rules: Vec<(bool, &str, &str)> = self
             .rule_rows()
             .into_iter()
             .map(|row| match row {
-                RuleRow::FreeParking => (r.free_parking, "Free Parking jackpot", "taxes and card fines go into a pot for whoever lands there"),
+                RuleRow::FreeParking => (
+                    r.free_parking,
+                    "Free Parking jackpot",
+                    "taxes and card fines go into a pot for whoever lands there",
+                ),
                 RuleRow::NoAuctions => (!r.auctions, "No auctions", "a declined property just stays with the bank"),
                 RuleRow::AuctionToLander => (
                     r.auction_to_lander,
@@ -228,7 +220,11 @@ impl SetupScreen {
                     "the top bid goes to whoever declined it, not the bank",
                 ),
                 RuleRow::GoBonus => (r.go_bonus, go_rule.as_str(), ""),
-                RuleRow::DoubleFree => (r.double_free, "No rent on doubles", "landing from a doubles throw costs nothing, but you can't buy there"),
+                RuleRow::DoubleFree => (
+                    r.double_free,
+                    "No rent on doubles",
+                    "landing from a doubles throw costs nothing, but you can't buy there",
+                ),
             })
             .collect();
         for (i, (on, name, info)) in rules.iter().enumerate() {
@@ -248,7 +244,14 @@ impl SetupScreen {
         }
         let p = &s.save.profile;
         let extra = if p.head_start_items > 0 {
-            (format!("Head Start: you'll begin with {} (you own {}).", b.money(config::STARTING_CASH + config::HEAD_START_CASH), p.head_start_items), theme::GOLD)
+            (
+                format!(
+                    "Head Start: you'll begin with {} (you own {}).",
+                    b.money(config::STARTING_CASH + config::HEAD_START_CASH),
+                    p.head_start_items
+                ),
+                theme::GOLD,
+            )
         } else {
             ("No Head Start owned (the shop sells them).".to_string(), theme::FAINT)
         };

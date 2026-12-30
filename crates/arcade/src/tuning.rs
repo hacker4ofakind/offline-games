@@ -6,9 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Debug builds only: `OFFLINE_GAMES_FAST_TIMERS=1` makes every timer run 60x
 /// faster (minutes become seconds). Release builds ignore it, so it can't be
 /// used to skip breaks.
-static FAST_TIMERS: LazyLock<bool> = LazyLock::new(|| {
-    cfg!(debug_assertions) && std::env::var("OFFLINE_GAMES_FAST_TIMERS").is_ok_and(|v| v == "1")
-});
+static FAST_TIMERS: LazyLock<bool> =
+    LazyLock::new(|| cfg!(debug_assertions) && std::env::var("OFFLINE_GAMES_FAST_TIMERS").is_ok_and(|v| v == "1"));
 
 /// `n` real minutes in ms (seconds with fast timers).
 pub fn minutes(n: u64) -> u64 {
@@ -56,10 +55,7 @@ pub fn tokens_for_reaching(level: u32) -> u64 {
 /// Wall-clock time in milliseconds since the Unix epoch. Everything that must
 /// survive a restart is stored in this unit.
 pub fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 #[cfg(test)]

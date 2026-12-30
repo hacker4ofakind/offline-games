@@ -1,10 +1,10 @@
-use arcade::anim::{self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse};
 use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::config;
 use crate::profile::MatchReward;
 use crate::sound::sfx;
 use crate::ui::board::piece;
 use crate::ui::{self, bigtext, bold, fg, hints, put, put_centered, put_right, theme};
+use arcade::anim::{self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse};
 use arcade::progress::after_xp;
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
@@ -44,13 +44,7 @@ fn recap_color(label: &str) -> Color {
 
 impl ResultsScreen {
     pub fn new(r: MatchReward, s: &Services) -> Self {
-        ResultsScreen {
-            r,
-            opened: s.now,
-            verdict_played: false,
-            levels_played: 0,
-            level_flash: None,
-        }
+        ResultsScreen { r, opened: s.now, verdict_played: false, levels_played: 0, level_flash: None }
     }
 
     fn end_ms(&self) -> u64 {
@@ -79,7 +73,12 @@ impl ResultsScreen {
             (format!("Your peak net worth {}", b.money(r.peak)), String::new(), theme::TEXT),
             (format!("Bots' average peak {}", b.money(r.bots_peak)), String::new(), theme::DIM),
             (
-                format!("{} {} {}", if diff >= 0 { "Ahead by" } else { "Behind by" }, b.money(diff.abs()), "(1 token per 500)"),
+                format!(
+                    "{} {} {}",
+                    if diff >= 0 { "Ahead by" } else { "Behind by" },
+                    b.money(diff.abs()),
+                    "(1 token per 500)"
+                ),
                 format!("{} tokens", r.tokens),
                 theme::TEXT,
             ),
@@ -183,7 +182,10 @@ impl ResultsScreen {
 
         // Verdict.
         if el >= VERDICT_AT {
-            let place = r.daily.as_ref().map(|d| ["1ST PLACE", "2ND PLACE", "3RD PLACE", "4TH PLACE"][d.result.place as usize - 1]);
+            let place = r
+                .daily
+                .as_ref()
+                .map(|d| ["1ST PLACE", "2ND PLACE", "3RD PLACE", "4TH PLACE"][d.result.place as usize - 1]);
             let bankrupt = r.standings.iter().any(|(seat, _, _, out)| *seat == 0 && *out);
             let text = match place {
                 Some(p) if !bankrupt => p,
@@ -251,7 +253,9 @@ impl ResultsScreen {
 
         // XP breakdown (for a daily: the tokens it would pay).
         let panel = Rect::new((x0 + (c.width as i32 - 70) / 2) as u16, (top + 16) as u16, 70, 11);
-        if el >= LINES_AT && let Some(d) = &r.daily {
+        if el >= LINES_AT
+            && let Some(d) = &r.daily
+        {
             self.render_daily_tokens(buf, panel, d, s);
         } else if el >= LINES_AT {
             ui::panel(buf, panel, theme::PANEL, Some(("XP", theme::ACCENT)), None);
@@ -268,11 +272,7 @@ impl ResultsScreen {
                     format!("+{} XP", r.margin_xp),
                     theme::TEXT,
                 ));
-                lines.push((
-                    format!("Speed: {} rounds", r.rounds),
-                    format!("+{} XP", r.speed_xp),
-                    theme::TEXT,
-                ));
+                lines.push((format!("Speed: {} rounds", r.rounds), format!("+{} XP", r.speed_xp), theme::TEXT));
                 if r.advice_used > 0 {
                     lines.push((format!("Advice: {} used", r.advice_used), format!("-{} XP", r.advice_xp), theme::RED));
                 }
@@ -283,7 +283,11 @@ impl ResultsScreen {
             } else {
                 lines.push(("No win XP this time.".into(), String::new(), theme::DIM));
                 if r.advice_used > 0 {
-                    lines.push((format!("Advice: {} used", r.advice_used), format!("-{} tokens", r.advice_tokens), theme::RED));
+                    lines.push((
+                        format!("Advice: {} used", r.advice_used),
+                        format!("-{} tokens", r.advice_tokens),
+                        theme::RED,
+                    ));
                 }
                 lines.push(("Losing never takes anything away.".into(), String::new(), theme::DIM));
                 lines.push(("Rematch?".into(), String::new(), theme::TEXT));
@@ -343,7 +347,8 @@ impl ResultsScreen {
             }
             let room = (c.bottom() as i32 - 3 - (top + 32) - 2).max(1) as usize;
             rows.truncate(room);
-            let rp = Rect::new((x0 + (c.width as i32 - w) / 2) as u16, (top + 32) as u16, w as u16, rows.len() as u16 + 2);
+            let rp =
+                Rect::new((x0 + (c.width as i32 - w) / 2) as u16, (top + 32) as u16, w as u16, rows.len() as u16 + 2);
             ui::panel(buf, rp, theme::PANEL, Some(("RECAP", theme::TEXT)), None);
             for (row, (i, line, label_color)) in rows.iter().enumerate() {
                 if el < RECAP_AT + *i as u64 * 160 {

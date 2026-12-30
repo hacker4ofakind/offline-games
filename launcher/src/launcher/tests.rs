@@ -33,14 +33,7 @@ fn status() -> CardStatus {
 
 const fn card(name: &'static str, min_size: (u16, u16)) -> Card {
     Card {
-        info: Info {
-            name,
-            tagline: "for tests",
-            data_dir: "Nowhere",
-            min_size,
-            fills: false,
-            accent: theme::GREEN,
-        },
+        info: Info { name, tagline: "for tests", data_dir: "Nowhere", min_size, fills: false, accent: theme::GREEN },
         art: |_, _, _| {},
         status,
         open: |_| Box::new(Dummy(false)),

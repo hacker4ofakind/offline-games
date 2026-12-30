@@ -94,7 +94,13 @@ impl PropertyView {
                     put(buf, x - 1, y, "▶", bold(theme::GOLD).bg(theme::HILITE_BG));
                 }
                 put(buf, x + 1, y, "█", fg(group_color(*grp)));
-                let name_style = if prop.mortgaged { fg(theme::FAINT) } else if sel { bold(theme::TEXT) } else { fg(theme::TEXT) };
+                let name_style = if prop.mortgaged {
+                    fg(theme::FAINT)
+                } else if sel {
+                    bold(theme::TEXT)
+                } else {
+                    fg(theme::TEXT)
+                };
                 put(buf, x + 3, y, &clip(b.name(pos), 24), name_style);
                 let bld = match prop.houses {
                     0 => String::new(),
@@ -108,7 +114,11 @@ impl PropertyView {
                 match prop.owner {
                     Some(o) => {
                         let (glyph, color) = piece(o, skin);
-                        let tag = if prop.mortgaged { format!("{glyph} mortg.") } else { format!("{glyph} {}", seat_name(o)) };
+                        let tag = if prop.mortgaged {
+                            format!("{glyph} mortg.")
+                        } else {
+                            format!("{glyph} {}", seat_name(o))
+                        };
                         put_right(buf, right, y, &tag, bold(if prop.mortgaged { theme::FAINT } else { color }));
                     }
                     None => put_right(buf, right, y, &b.money(board::price(pos)), fg(theme::DIM)),
@@ -136,7 +146,11 @@ impl PropertyView {
             put(buf, x, ay, &format!("Your cash: {}", b.money(g.players[HUMAN as usize].cash)), fg(theme::TEXT));
         }
         if prop.owner == Some(HUMAN) {
-            let opt = |ok: Result<(), &'static str>, spends: bool, key: &str, text: String| -> (String, ratatui::style::Style) {
+            let opt = |ok: Result<(), &'static str>,
+                       spends: bool,
+                       key: &str,
+                       text: String|
+             -> (String, ratatui::style::Style) {
                 match ok {
                     Ok(()) if can_spend || (can_manage && !spends) => (format!("{key} {text}"), bold(theme::GOLD)),
                     Ok(()) if can_manage => (format!("{key} {text} (not mid-auction)"), fg(theme::FAINT)),
@@ -152,9 +166,19 @@ impl PropertyView {
                 lines.push(opt(g.can_sell(HUMAN, pos), false, "S", format!("sell one (+{})", b.money(cost / 2))));
             }
             if prop.mortgaged {
-                lines.push(opt(g.can_unmortgage(HUMAN, pos), true, "M", format!("lift mortgage ({})", b.money(board::unmortgage_cost(pos)))));
+                lines.push(opt(
+                    g.can_unmortgage(HUMAN, pos),
+                    true,
+                    "M",
+                    format!("lift mortgage ({})", b.money(board::unmortgage_cost(pos))),
+                ));
             } else {
-                lines.push(opt(g.can_mortgage(HUMAN, pos), false, "M", format!("mortgage (+{})", b.money(board::mortgage_value(pos)))));
+                lines.push(opt(
+                    g.can_mortgage(HUMAN, pos),
+                    false,
+                    "M",
+                    format!("mortgage (+{})", b.money(board::mortgage_value(pos))),
+                ));
             }
             for (i, (text, style)) in lines.iter().enumerate() {
                 put(buf, x, ay + 1 + i as i32, &clip(text, r.width as usize - 4), *style);

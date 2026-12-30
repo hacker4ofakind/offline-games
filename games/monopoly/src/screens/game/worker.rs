@@ -43,12 +43,7 @@ impl Worker {
                 }
             })
             .expect("bot thread");
-        Worker {
-            tx,
-            rx,
-            next_id: 1,
-            pending: None,
-        }
+        Worker { tx, rx, next_id: 1, pending: None }
     }
 
     pub fn busy(&self) -> bool {

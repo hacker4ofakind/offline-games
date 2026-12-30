@@ -107,7 +107,9 @@ pub fn no_trade_text(why: &TradeSearch) -> String {
             format!("the best deal adds only {:.1}% to your chance of winning", edge * 100.0)
         }
         TradeSearch::NotWorthIt(_) => "every deal would lower your chance of winning".to_string(),
-        TradeSearch::OutOfReach => "the deals that would help cost more than you can safely spend, or were just turned down".to_string(),
+        TradeSearch::OutOfReach => {
+            "the deals that would help cost more than you can safely spend, or were just turned down".to_string()
+        }
         _ => "no deal would help a set of yours".to_string(),
     };
     format!("No good trade right now: {reason}. Refunded.")
@@ -138,7 +140,8 @@ fn describe_raw(e: &Event, b: BoardKind, skin: Option<usize>) -> Vec<Seg> {
     match e {
         Event::TurnStart { player } => {
             let (_, color) = piece(*player, skin);
-            let name = if *player == HUMAN { "Your turn".to_string() } else { format!("{}'s turn", seat_name(*player)) };
+            let name =
+                if *player == HUMAN { "Your turn".to_string() } else { format!("{}'s turn", seat_name(*player)) };
             vec![(format!("── {name} ──"), arcade::anim::mix(color, theme::FAINT, 0.35))]
         }
         Event::Dice { player, a, b: d2, why } => {
@@ -205,18 +208,26 @@ fn describe_raw(e: &Event, b: BoardKind, skin: Option<usize>) -> Vec<Seg> {
                 who(*o, skin),
                 dim(format!(" ({})", b.name(*pos))),
             ],
-            (PayKind::Tax, _) => vec![who(*from, skin), t(" pays "), (m(*amount), theme::RED), dim(format!(" {}", b.name(*pos)))],
+            (PayKind::Tax, _) => {
+                vec![who(*from, skin), t(" pays "), (m(*amount), theme::RED), dim(format!(" {}", b.name(*pos)))]
+            }
             (PayKind::Card, Payee::Player(o)) => {
                 vec![who(*from, skin), t(" pays "), (m(*amount), theme::RED), t(" to "), who(*o, skin)]
             }
             (PayKind::Card, _) => vec![who(*from, skin), t(" pays "), (m(*amount), theme::RED)],
-            (PayKind::Interest, _) => vec![who(*from, skin), dim(" pays "), (m(*amount), theme::RED), dim(" mortgage interest")],
+            (PayKind::Interest, _) => {
+                vec![who(*from, skin), dim(" pays "), (m(*amount), theme::RED), dim(" mortgage interest")]
+            }
             (PayKind::JailFine, _) | (PayKind::Rent, Payee::Bank) => Vec::new(),
         },
         Event::Collected { player, amount, why } => match why {
             CollectWhy::Card => vec![who(*player, skin), t(" collects "), (m(*amount), theme::GREEN)],
-            CollectWhy::Pot => vec![who(*player, skin), gold(" wins the Free Parking jackpot: "), (m(*amount), theme::GREEN)],
-            CollectWhy::Auction => vec![who(*player, skin), t(" collects "), (m(*amount), theme::GREEN), dim(" from the auction")],
+            CollectWhy::Pot => {
+                vec![who(*player, skin), gold(" wins the Free Parking jackpot: "), (m(*amount), theme::GREEN)]
+            }
+            CollectWhy::Auction => {
+                vec![who(*player, skin), t(" collects "), (m(*amount), theme::GREEN), dim(" from the auction")]
+            }
         },
         Event::Skipped { player, amount, .. } => {
             vec![who(*player, skin), gold(format!(" skips paying {} with a token", m(*amount)))]
@@ -250,7 +261,9 @@ fn describe_raw(e: &Event, b: BoardKind, skin: Option<usize>) -> Vec<Seg> {
             v.extend(trade_summary(trade, b, skin));
             v
         }
-        Event::TradeRejected { trade } => vec![who(trade.to, skin), dim(" turns down "), who(trade.from, skin), dim("'s offer")],
+        Event::TradeRejected { trade } => {
+            vec![who(trade.to, skin), dim(" turns down "), who(trade.from, skin), dim("'s offer")]
+        }
         Event::SetCompleted { player, group } => {
             vec![who(*player, skin), gold(format!(" completes the {} set!", group.name().to_lowercase()))]
         }
@@ -273,7 +286,7 @@ fn describe_raw(e: &Event, b: BoardKind, skin: Option<usize>) -> Vec<Seg> {
         Event::GameOver { winner } => match winner {
             Some(w) => vec![who(*w, skin), gold(" wins the match!")],
             None => vec![(String::from("Game over"), theme::RED)],
-        },        // Only the bot's remark shows.
+        }, // Only the bot's remark shows.
         Event::Mood { .. } => Vec::new(),
     }
 }

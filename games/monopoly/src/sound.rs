@@ -3,8 +3,8 @@
 include!(concat!(env!("OUT_DIR"), "/embedded_sounds.rs"));
 
 pub mod sfx {
-    pub use arcade::sfx::*;
     use arcade::Sfx;
+    pub use arcade::sfx::*;
     /// A short tick for each space a piece hops.
     pub const MOVE: Sfx = Sfx("move");
     /// A Chance / Community Chest card flipping over.

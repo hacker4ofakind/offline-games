@@ -166,7 +166,14 @@ fn snapshots() {
     {
         let d = &mut app.s.save.profile.daily;
         d.attempts = 1;
-        d.result = Some(crate::daily::DailyResult { place: 2, won: false, net_worth: 3_900, peak: 4_300, bots_peak: 3_600, tokens: 3 });
+        d.result = Some(crate::daily::DailyResult {
+            place: 2,
+            won: false,
+            net_worth: 3_900,
+            peak: 4_300,
+            bots_peak: 3_600,
+            tokens: 3,
+        });
         d.history.push(crate::daily::DailyRecord { day: d.day - 2, place: 1, won: true, tokens: 9 });
         d.history.push(crate::daily::DailyRecord { day: d.day - 1, place: 3, won: false, tokens: 3 });
         d.last_completed = Some(d.day - 1);
@@ -598,7 +605,11 @@ fn snapshots() {
         advice_used: 2,
         advice_xp: 26,
         advice_tokens: 0,
-        badges: vec![crate::badges::Badge::Antisocial, crate::badges::Badge::Logistician, crate::badges::Badge::Landlord2],
+        badges: vec![
+            crate::badges::Badge::Antisocial,
+            crate::badges::Badge::Logistician,
+            crate::badges::Badge::Landlord2,
+        ],
         daily: None,
         recap: [
             ("Rent earned", "£640 of £910, most from Park Lane."),

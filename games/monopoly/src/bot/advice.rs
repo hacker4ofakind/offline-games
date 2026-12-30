@@ -1,8 +1,8 @@
 //! Paid help for the human, built on the Hard bot's tools: where the next
 //! throw can land, what Hard would do, and how close an offer is.
 
-use super::markov::resolve;
 use super::hard::{self, TradeSearch};
+use super::markov::resolve;
 use super::{Brain, common, decide};
 use crate::config;
 use crate::game::board::{self, Kind};
@@ -32,7 +32,8 @@ pub fn landing_odds(g: &Game, who: u8) -> [Odds; 40] {
             let mut moves = Vec::new();
             resolve((pl.pos + a + b) % 40, 1.0 / 36.0, &mut moves);
             for (sq, q, jailed, mode) in moves {
-                let free = doubles && !pl.in_jail && g.rules.double_free && !matches!(board::space(sq).kind, Kind::Tax(_));
+                let free =
+                    doubles && !pl.in_jail && g.rules.double_free && !matches!(board::space(sq).kind, Kind::Tax(_));
                 let cost = if jailed || free { 0 } else { common::landing_cost(g, who, sq, a + b, mode) };
                 let o = &mut odds[sq as usize];
                 o.chance += q;
@@ -117,7 +118,12 @@ mod tests {
     use crate::game::{HUMAN, Rules};
 
     fn table() -> Game {
-        let mut g = Game::new(5, vec![None, Some(BotKind::Easy), Some(BotKind::Medium), Some(BotKind::Hard)], Rules::default(), vec![1500; 4]);
+        let mut g = Game::new(
+            5,
+            vec![None, Some(BotKind::Easy), Some(BotKind::Medium), Some(BotKind::Hard)],
+            Rules::default(),
+            vec![1500; 4],
+        );
         g.turn_idx = g.order.iter().position(|&p| p == HUMAN).unwrap();
         g.phase = Phase::PreRoll;
         g

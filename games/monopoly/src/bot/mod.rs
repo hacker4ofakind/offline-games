@@ -87,8 +87,7 @@ pub fn play(brain: &mut Brain, g: &mut Game, me: u8) -> Action {
         return a;
     }
     let fb = fallback(g, me);
-    g.apply(me, fb.clone())
-        .unwrap_or_else(|e| panic!("fallback {fb:?} failed: {e} in {:?}", g.phase));
+    g.apply(me, fb.clone()).unwrap_or_else(|e| panic!("fallback {fb:?} failed: {e} in {:?}", g.phase));
     fb
 }
 
@@ -104,13 +103,16 @@ mod tests {
         simulate_styled(seats, &[], rules, seed, max_turns, rollouts)
     }
 
-    fn simulate_styled(seats: &[BotKind], styles: &[Style], rules: Rules, seed: u64, max_turns: u32, rollouts: usize) -> (u8, u32) {
-        let mut g = Game::new(
-            seed,
-            seats.iter().map(|&k| Some(k)).collect(),
-            rules,
-            vec![config::STARTING_CASH; seats.len()],
-        );
+    fn simulate_styled(
+        seats: &[BotKind],
+        styles: &[Style],
+        rules: Rules,
+        seed: u64,
+        max_turns: u32,
+        rollouts: usize,
+    ) -> (u8, u32) {
+        let mut g =
+            Game::new(seed, seats.iter().map(|&k| Some(k)).collect(), rules, vec![config::STARTING_CASH; seats.len()]);
         for (p, &style) in g.players.iter_mut().zip(styles) {
             p.style = style;
         }
@@ -132,9 +134,7 @@ mod tests {
             // Money is never created or lost by accident.
             assert!(g.players.iter().all(|p| p.cash >= 0), "{:?}", g.phase);
         }
-        let winner = g.winner.unwrap_or_else(|| {
-            g.alive().max_by_key(|&p| g.net_worth(p)).unwrap()
-        });
+        let winner = g.winner.unwrap_or_else(|| g.alive().max_by_key(|&p| g.net_worth(p)).unwrap());
         (winner, g.turn_no)
     }
 
@@ -221,7 +221,8 @@ mod tests {
 
     /// You (seat 0) against an Easy (1), a Medium (2) and a Hard (3) bot.
     fn table() -> Game {
-        let mut g = Game::new(5, vec![None, Some(K::Easy), Some(K::Medium), Some(K::Hard)], Rules::default(), vec![1500; 4]);
+        let mut g =
+            Game::new(5, vec![None, Some(K::Easy), Some(K::Medium), Some(K::Hard)], Rules::default(), vec![1500; 4]);
         g.turn_idx = g.order.iter().position(|&p| p == HUMAN).unwrap();
         g.phase = Phase::PreRoll;
         g
@@ -333,7 +334,13 @@ mod tests {
     fn in_debt(g: &mut Game, who: u8, cash: i64, amount: i64) {
         g.players[who as usize].cash = cash;
         g.turn_idx = g.order.iter().position(|&p| p == who).unwrap();
-        let p = crate::game::Payment { from: who, to: crate::game::Payee::Bank, amount, kind: crate::game::PayKind::Tax, pos: 4 };
+        let p = crate::game::Payment {
+            from: who,
+            to: crate::game::Payee::Bank,
+            amount,
+            kind: crate::game::PayKind::Tax,
+            pos: 4,
+        };
         g.queue.push_back(p.clone());
         g.phase = Phase::Debt(p);
     }
@@ -389,7 +396,8 @@ mod tests {
         g.props[1].owner = Some(2);
         g.props[39].owner = Some(2);
         g.players[2].cash = 100;
-        g.phase = Phase::Auction(crate::game::Auction { pos: 37, high: 80, leader: Some(1), bidders: vec![2, 1], turn: 0 });
+        g.phase =
+            Phase::Auction(crate::game::Auction { pos: 37, high: 80, leader: Some(1), bidders: vec![2, 1], turn: 0 });
         let mut b = brain(&g, 2);
         assert_eq!(decide(&mut b, &g, 2), Action::Mortgage(1), "the cheapest loose property");
         g.apply(2, Action::Mortgage(1)).unwrap();
@@ -492,7 +500,13 @@ mod tests {
                     v
                 })
                 .reduce(|| [0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
-            println!("{} x3 over {games} games: builder {}  trader {}  hoarder {}", kind.name(), wins[0], wins[1], wins[2]);
+            println!(
+                "{} x3 over {games} games: builder {}  trader {}  hoarder {}",
+                kind.name(),
+                wins[0],
+                wins[1],
+                wins[2]
+            );
             assert!(wins.iter().all(|&w| (w as u64) < games * 6 / 10), "{wins:?}");
         }
     }
@@ -510,10 +524,7 @@ mod tests {
                 // Rotate the seats so nobody profits from sitting first.
                 let r = (seed % 3) as usize;
                 let seats: Vec<BotKind> = (0..3).map(|i| kinds[(i + r) % 3]).collect();
-                let rules = Rules {
-                    auctions: seed % 2 == 0,
-                    ..Rules::default()
-                };
+                let rules = Rules { auctions: seed % 2 == 0, ..Rules::default() };
                 // And the personalities, so no type always gets the same one.
                 let t = (seed / 3 % 3) as usize;
                 let styles: Vec<Style> = (0..3).map(|i| config::BOT_STYLES[(i + t) % 3]).collect();
@@ -523,10 +534,8 @@ mod tests {
                 v
             })
             .reduce(|| [0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
-        let turns: Vec<u32> = (0..60u64)
-            .into_par_iter()
-            .map(|seed| simulate(&kinds, Rules::default(), 5000 + seed, 900, 64).1)
-            .collect();
+        let turns: Vec<u32> =
+            (0..60u64).into_par_iter().map(|seed| simulate(&kinds, Rules::default(), 5000 + seed, 900, 64).1).collect();
         let capped = turns.iter().filter(|&&t| t >= 900).count();
         println!(
             "mean turns {:.0}, {capped} of {} hit the cap",
@@ -644,7 +653,8 @@ mod tests {
             let mut g = table();
             sore(&mut g, 2, style, points);
             let bidders = if you_bidding { vec![2, HUMAN] } else { vec![2, 1] };
-            g.phase = Phase::Auction(crate::game::Auction { pos: 39, high: 400, leader: Some(bidders[1]), bidders, turn: 0 });
+            g.phase =
+                Phase::Auction(crate::game::Auction { pos: 39, high: 400, leader: Some(bidders[1]), bidders, turn: 0 });
             let mut b = brain(&g, 2);
             decide(&mut b, &g, 2)
         };

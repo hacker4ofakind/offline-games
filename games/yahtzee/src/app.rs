@@ -289,27 +289,11 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
         std::cmp::Ordering::Equal => st.ties += 1,
     }
     let (start_level, start_xp) = (profile.level, profile.xp);
-    let (base_xp, doubled) = if player > bot {
-        (
-            config::win_xp(d, player - bot),
-            profile.double_xp_active(s.wall),
-        )
-    } else {
-        (0, false)
-    };
+    let (base_xp, doubled) =
+        if player > bot { (config::win_xp(d, player - bot), profile.double_xp_active(s.wall)) } else { (0, false) };
     let (xp, level_ups) = profile.grant_xp(base_xp, s.wall);
     s.persist();
-    Some(MatchReward {
-        difficulty: d,
-        player,
-        bot,
-        base_xp,
-        doubled,
-        xp,
-        start_level,
-        start_xp,
-        level_ups,
-    })
+    Some(MatchReward { difficulty: d, player, bot, base_xp, doubled, xp, start_level, start_xp, level_ups })
 }
 
 #[cfg(test)]

@@ -11,9 +11,7 @@ pub struct Rng {
 
 impl Rng {
     pub fn new(seed: u64) -> Rng {
-        let mut r = Rng {
-            state: seed ^ 0x6A09_E667_F3BC_C909,
-        };
+        let mut r = Rng { state: seed ^ 0x6A09_E667_F3BC_C909 };
         r.next_u64();
         r
     }

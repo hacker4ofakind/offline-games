@@ -1,9 +1,9 @@
 //! What makes the shared shell Monopoly: its screens, questions and rewards.
 
 use crate::config;
-use crate::game::{HUMAN, Rules};
 #[cfg(test)]
 use crate::game::{Event, Payee};
+use crate::game::{HUMAN, Rules};
 use crate::match_state::{Difficulty, Match};
 use crate::profile::{MatchReward, ShopItem};
 use crate::save::SaveData;
@@ -304,22 +304,15 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
     let rounds = g.human_turns;
     let net_worth = g.net_worth(HUMAN);
     let bot_peaks = m.bot_peaks();
-    let (margin, margin_xp, speed_xp, base_xp) = if won {
-        config::win_xp(d, net_worth, &bot_peaks, rounds)
-    } else {
-        (0, 0, 0, 0)
-    };
+    let (margin, margin_xp, speed_xp, base_xp) =
+        if won { config::win_xp(d, net_worth, &bot_peaks, rounds) } else { (0, 0, 0, 0) };
     let profile = &mut s.save.profile;
     let doubled = won && profile.double_xp_active(s.wall);
     let (start_level, start_xp) = (profile.level, profile.xp);
     let earned = base_xp + margin_xp + speed_xp;
     let advice_xp = if won { m.advice.xp.min(earned) } else { 0 };
     let advice_tokens = if won { 0 } else { profile.pay_advice_loss(m.advice.used) };
-    let (win_xp, level_ups) = if won {
-        profile.grant_xp(earned - advice_xp, s.wall)
-    } else {
-        (0, Vec::new())
-    };
+    let (win_xp, level_ups) = if won { profile.grant_xp(earned - advice_xp, s.wall) } else { (0, Vec::new()) };
     let mut badges = m.badges.clone();
     let st = &mut profile.stats.by_difficulty[d.index()];
     st.played += 1;
@@ -337,9 +330,8 @@ pub fn finish_match(s: &mut Services) -> Option<MatchReward> {
         }
     }
     badges.extend(profile.award_career(s.wall));
-    let mut standings: Vec<(u8, String, i64, bool)> = (0..g.players.len() as u8)
-        .map(|p| (p, m.name(p), g.net_worth(p), g.players[p as usize].bankrupt))
-        .collect();
+    let mut standings: Vec<(u8, String, i64, bool)> =
+        (0..g.players.len() as u8).map(|p| (p, m.name(p), g.net_worth(p), g.players[p as usize].bankrupt)).collect();
     standings.sort_by_key(|(_, _, nw, out)| (*out, std::cmp::Reverse(*nw)));
     let reward = MatchReward {
         difficulty: d,
@@ -392,9 +384,8 @@ fn finish_daily(s: &mut Services, m: Match) -> MatchReward {
     if counts {
         d.result = Some(result);
     }
-    let mut standings: Vec<(u8, String, i64, bool)> = (0..g.players.len() as u8)
-        .map(|p| (p, m.name(p), worth[p as usize], g.players[p as usize].bankrupt))
-        .collect();
+    let mut standings: Vec<(u8, String, i64, bool)> =
+        (0..g.players.len() as u8).map(|p| (p, m.name(p), worth[p as usize], g.players[p as usize].bankrupt)).collect();
     standings.sort_by_key(|(_, _, nw, out)| (*out, std::cmp::Reverse(*nw)));
     let p = &s.save.profile;
     MatchReward {

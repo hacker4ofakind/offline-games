@@ -1,6 +1,6 @@
-use crate::app::{Nav, Services, render_status_strip};
-use crate::sound::Sfx;
-use crate::ui::{self, bold, fg, hints, put, theme};
+use crate::app::{Nav, Services, render_status_strip, to_menu};
+use crate::sound::sfx;
+use arcade::ui::{self, bold, fg, hints, put, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -53,14 +53,14 @@ const TEXT: &[&str] = &[
     "# Play sessions",
     "The game runs 40-minute play sessions followed by a 20-minute break. When",
     "time runs out during a match, you finish your turn, the game is saved and",
-    "you return to the main menu, where only Quit works until the break is over.",
+    "you return to the main menu, where you can only leave until the break is over.",
     "If you quit and come back within 15 minutes, your session continues where",
     "it was. After 15 minutes or more away, a fresh session starts.",
     "",
     "# Keys",
     "SPACE roll  ·  1-5 hold  ·  arrows choose box  ·  ENTER score",
     "T token roll  ·  W wait for token  ·  F bot speed  ·  M sound  ·  ESC menu",
-    "Ctrl+C does nothing. To quit: ESC > Save & exit, then Quit in the menu.",
+    "Ctrl+C does nothing. To quit: ESC > Save & exit, then the last entry in the menu.",
 ];
 
 const VISIBLE: usize = 24;
@@ -80,8 +80,8 @@ impl HelpScreen {
                 self.scroll = (self.scroll + VISIBLE).min(max)
             }
             KeyCode::Esc | KeyCode::Enter | KeyCode::Backspace => {
-                s.play(Sfx::Click);
-                return Nav::menu(s);
+                s.play(sfx::CLICK);
+                return to_menu(s);
             }
             _ => {}
         }
@@ -89,7 +89,7 @@ impl HelpScreen {
     }
 
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
-        render_status_strip(buf, c, c.y as i32, s, " YAHTZEE  ·  How to play");
+        render_status_strip(buf, c, c.y as i32, s, "How to play");
         let r = Rect::new(c.x + 8, c.y + 2, 84, VISIBLE as u16 + 2);
         ui::panel(
             buf,

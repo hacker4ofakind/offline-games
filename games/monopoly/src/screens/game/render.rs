@@ -2,7 +2,7 @@
 //! the event log on the right; dice, cards and offers in the board's middle.
 
 use super::{GameScreen, Mode, auction, log};
-use crate::anim::{self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse};
+use arcade::anim::{self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse};
 use crate::app::{Services, render_status_strip};
 use crate::config;
 use crate::game::board;
@@ -11,7 +11,7 @@ use crate::game::{Event, HUMAN, Phase};
 use crate::match_state::Match;
 use crate::ui::board::{BoardDraw, BoardLayout, draw_board, piece, seat_name};
 use crate::ui::deed::{DEED_H, DEED_W, draw_deed};
-use crate::ui::dice::{DIE_W, DieLook, draw_die};
+use arcade::ui::dice::{DIE_W, DieLook, draw_die};
 use crate::ui::{self, bigtext, bold, clip, fg, group_color, put, put_centered, put_right, theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -28,7 +28,7 @@ impl GameScreen {
             return;
         };
         let title = format!(
-            " MONOPOLY  ·  {}  ·  round {}",
+            "{}  ·  round {}",
             m.difficulty.name(),
             m.game.human_turns.max(1)
         );
@@ -975,7 +975,7 @@ impl GameScreen {
             "Resume".to_string(),
             "Save & exit to main menu".to_string(),
             format!("Bot speed: {}", s.save.settings.bot_speed.name()),
-            format!("Sound: {}", if s.sound.muted { "off" } else { "on" }),
+            format!("Sound: {}", if s.sound.audio.muted { "off" } else { "on" }),
         ];
         for (i, it) in items.iter().enumerate() {
             let y = r.y as i32 + 2 + i as i32;

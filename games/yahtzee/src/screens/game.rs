@@ -1,13 +1,13 @@
-use crate::anim::{self, ease_out_cubic, elapsed_ms, hash01, mix, progress, pulse};
-use crate::app::{ModalKind, Nav, Screen, Services, finish_match, render_status_strip};
+use arcade::anim::{self, ease_out_cubic, elapsed_ms, hash01, mix, progress, pulse};
+use crate::app::{ModalKind, Nav, Screen, Services, finish_match, render_status_strip, to_menu};
 use crate::bot::{self, BotAction};
 use crate::config::{self, UPPER_BONUS, UPPER_BONUS_THRESHOLD};
 use crate::game::{Match, ROUNDS, Side};
 use crate::scoring::{Category, is_yahtzee};
 use crate::screens::results::ResultsScreen;
-use crate::sound::Sfx;
-use crate::ui::dice::{DIE_W, DieLook, draw_die, draw_empty, draw_shrunk};
-use crate::ui::{self, bigtext, bold, fg, hints, put, put_centered, put_right, theme};
+use crate::sound::sfx;
+use arcade::ui::dice::{DIE_W, DieLook, draw_die, draw_empty, draw_shrunk};
+use arcade::ui::{self, bigtext, bold, fg, hints, put, put_centered, put_right, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use rand::RngExt;
 use ratatui::buffer::Buffer;
@@ -231,7 +231,7 @@ impl GameScreen {
         self.roll_at = Some(now);
         self.zero_confirm = None;
         self.message = None;
-        s.play(Sfx::Roll);
+        s.play(sfx::ROLL);
         // Saved before the dice even land, so quitting can't reroll anything.
         s.persist();
     }
@@ -248,7 +248,7 @@ impl GameScreen {
             let back = ((if held { p } else { 1.0 - p }) * HOLD_MS as f32) as u64;
             self.hold_anim[i] = Some((now - Duration::from_millis(back), held));
             if sound {
-                s.play(Sfx::Click);
+                s.play(sfx::CLICK);
             }
             s.dirty = true;
         }
@@ -272,7 +272,7 @@ impl GameScreen {
         });
         if before < UPPER_BONUS_THRESHOLD && after >= UPPER_BONUS_THRESHOLD {
             self.bonus_fx = Some((side, now));
-            s.play(Sfx::Bonus);
+            s.play(sfx::BONUS);
             if side == Side::Player {
                 s.save.profile.stats.upper_bonuses += 1;
                 self.say(
@@ -288,7 +288,7 @@ impl GameScreen {
                 );
             }
         } else {
-            s.play(Sfx::Score);
+            s.play(sfx::SCORE);
         }
         self.zero_confirm = None;
         self.bot_queue.clear();
@@ -313,7 +313,7 @@ impl GameScreen {
             save.profile.tokens -= 1;
             save.profile.stats.tokens_spent += 1;
             m.use_token(tokens - 1);
-            s.play(Sfx::Coins);
+            s.play(sfx::COINS);
             self.say(
                 "Token spent: 4th roll unlocked! Press SPACE to roll.",
                 theme::GOLD,
@@ -341,7 +341,7 @@ impl GameScreen {
 
         if let Some(at) = self.closing {
             return if elapsed_ms(at, now) > 600 {
-                Nav::menu(s)
+                to_menu(s)
             } else {
                 Nav::Stay
             };
@@ -349,19 +349,19 @@ impl GameScreen {
         if self.game_over_at.is_some_and(|at| now >= at) {
             return match finish_match(s) {
                 Some(reward) => Nav::To(Screen::Results(ResultsScreen::new(reward, s))),
-                None => Nav::menu(s),
+                None => to_menu(s),
             };
         }
         let wall = s.wall;
         let Some(m) = s.save.current_match.as_mut() else {
-            return Nav::menu(s);
+            return to_menu(s);
         };
 
         // The 5-minute token wait.
         if let Some(start) = m.wait_started_at {
             if wall >= start + config::wait_token_ms() {
                 m.finish_wait();
-                s.play(Sfx::Alarm);
+                s.play(sfx::ALARM);
                 self.say(
                     "Your token is here: 4th roll unlocked! Press SPACE.",
                     theme::GOLD,
@@ -398,11 +398,11 @@ impl GameScreen {
                 if m.turn == Side::Player {
                     s.save.profile.stats.yahtzees += 1;
                 }
-                s.play(Sfx::Yahtzee);
+                s.play(sfx::YAHTZEE);
             }
         }
         let Some(m) = s.save.current_match.as_ref() else {
-            return Nav::menu(s);
+            return to_menu(s);
         };
 
         // Scores glide towards their real values.
@@ -460,7 +460,7 @@ impl GameScreen {
             BotStep::Toggle(i) => self.toggle(i, s, false),
             BotStep::Cursor(i) => self.bot_cursor = Some(i),
             BotStep::Place(c) => self.place(c, s),
-            BotStep::Decide => match bot::decide(m, s.strategy()) {
+            BotStep::Decide => match bot::decide(m, s.extra.strategy()) {
                 None => {
                     self.bot_queue.push_front((150, BotStep::Decide));
                 }
@@ -502,7 +502,7 @@ impl GameScreen {
     pub fn key(&mut self, k: KeyEvent, s: &mut Services) -> Nav {
         let now = s.now;
         let Some(m) = s.save.current_match.as_ref() else {
-            return Nav::menu(s);
+            return to_menu(s);
         };
         // During the token wait, nothing at all is possible.
         if m.wait_started_at.is_some() || self.closing.is_some() || self.game_over_at.is_some() {
@@ -513,7 +513,7 @@ impl GameScreen {
         }
         if matches!(k.code, KeyCode::Esc) {
             self.pause = Some(0);
-            s.play(Sfx::Click);
+            s.play(sfx::CLICK);
             return Nav::Stay;
         }
         if matches!(k.code, KeyCode::Char('f' | 'F')) {
@@ -645,7 +645,7 @@ impl GameScreen {
             KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.pause = Some((sel + 1) % N),
             KeyCode::Esc => self.pause = None,
             KeyCode::Enter | KeyCode::Char(' ') => {
-                s.play(Sfx::Click);
+                s.play(sfx::CLICK);
                 match sel {
                     0 => self.pause = None,
                     1 => {
@@ -695,7 +695,7 @@ impl GameScreen {
             c,
             y0,
             s,
-            &format!(" YAHTZEE  ·  vs {} bot", m.difficulty.name()),
+            &format!("vs {} bot", m.difficulty.name()),
         );
         self.render_turn_banner(buf, c, m, s);
         self.render_dice(buf, c, m, s);
@@ -960,11 +960,11 @@ impl GameScreen {
         let (text, color) = if self.game_over_at.is_some() {
             ("Game over! Tallying up ...".to_string(), theme::GOLD)
         } else if m.turn == Side::Bot {
-            if m.difficulty == crate::game::Difficulty::Hard && s.strategy().is_none() {
+            if m.difficulty == crate::game::Difficulty::Hard && s.extra.strategy().is_none() {
                 (
                     format!(
                         "The Hard bot is getting ready ... {:.0}%",
-                        s.solver_progress() * 100.0
+                        s.extra.progress() * 100.0
                     ),
                     theme::BOT,
                 )

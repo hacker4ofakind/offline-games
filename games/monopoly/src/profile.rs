@@ -3,6 +3,7 @@
 use crate::badges::Badge;
 use crate::config::{self, SKINS};
 use crate::match_state::Difficulty;
+use arcade::{LevelUp, Progress, Progression, Tally};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -24,12 +25,8 @@ pub struct Stats {
     pub by_difficulty: [DifficultyStats; 4],
     /// Bots that went bankrupt owing you, by type.
     pub bots_bankrupted: [u32; 3],
-    pub xp_earned: u64,
-    pub tokens_earned: u64,
-    pub tokens_spent: u64,
     pub rerolls: u32,
     pub payments_skipped: u32,
-    pub waits_taken: u32,
     pub trades_made: u32,
     pub properties_bought: u32,
     pub houses_built: u32,
@@ -38,28 +35,20 @@ pub struct Stats {
     pub rent_collected: i64,
     pub rent_paid: i64,
     pub times_jailed: u32,
-    pub double_xp_bought: u32,
-    pub extra_time_bought: u32,
-    pub extra_time_used: u32,
     pub head_starts_used: u32,
     pub forced_trades_used: u32,
     pub advice_used: u64,
     pub daily_completed: u32,
     pub daily_won: u32,
+    #[serde(flatten)]
+    pub tally: Tally,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
-    pub level: u32,
-    /// XP towards the next level.
-    pub xp: u64,
-    pub tokens: u64,
-    /// When the current Double XP period started / ends (wall-clock ms).
-    pub double_xp_start: Option<u64>,
-    pub double_xp_until: Option<u64>,
-    /// "+10 minutes of play" items owned.
-    pub extra_time_items: u32,
+    #[serde(flatten)]
+    pub progress: Progress,
     pub head_start_items: u32,
     pub forced_trade_items: u32,
     /// Indices into `config::SKINS`.
@@ -79,25 +68,7 @@ pub struct EarnedBadge {
     pub seen: bool,
 }
 
-impl Default for Profile {
-    fn default() -> Self {
-        Profile {
-            level: 1,
-            xp: 0,
-            tokens: config::STARTING_TOKENS,
-            double_xp_start: None,
-            double_xp_until: None,
-            extra_time_items: 0,
-            head_start_items: 0,
-            forced_trade_items: 0,
-            skins_owned: Vec::new(),
-            skin: None,
-            stats: Stats::default(),
-            badges: Vec::new(),
-            daily: Default::default(),
-        }
-    }
-}
+arcade::progression!(Profile, Stats);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DailySummary {
@@ -109,12 +80,6 @@ pub struct DailySummary {
     /// Whether it counts (false for an attempt that ran past midnight into a
     /// day already settled).
     pub counts: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LevelUp {
-    pub level: u32,
-    pub tokens: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,49 +135,22 @@ impl ShopItem {
 }
 
 impl Profile {
-    pub fn double_xp_active(&self, now: u64) -> bool {
-        self.double_xp_until.is_some_and(|until| now < until)
-    }
-
-    /// (elapsed, total) in ms while Double XP is active.
-    pub fn double_xp_progress(&self, now: u64) -> Option<(u64, u64)> {
-        match (self.double_xp_start, self.double_xp_until) {
-            (Some(start), Some(until)) if now < until => {
-                Some((now.saturating_sub(start), until - start))
-            }
-            _ => None,
-        }
-    }
-
     pub fn owns_skin(&self, i: usize) -> bool {
         self.skins_owned.contains(&i)
     }
 
     pub fn buy(&mut self, item: ShopItem, now: u64) -> bool {
-        if self.tokens < item.cost() {
-            return false;
-        }
         if let ShopItem::Skin(i) = item
-            && (self.owns_skin(i) || i >= SKINS.len())
+            && (i >= SKINS.len() || self.owns_skin(i))
         {
             return false;
         }
-        self.tokens -= item.cost();
-        self.stats.tokens_spent += item.cost();
+        if !self.spend_tokens(item.cost()) {
+            return false;
+        }
         match item {
-            ShopItem::DoubleXp => {
-                if self.double_xp_active(now) {
-                    self.double_xp_until = self.double_xp_until.map(|u| u + config::double_xp_ms());
-                } else {
-                    self.double_xp_start = Some(now);
-                    self.double_xp_until = Some(now + config::double_xp_ms());
-                }
-                self.stats.double_xp_bought += 1;
-            }
-            ShopItem::ExtraTime => {
-                self.extra_time_items += 1;
-                self.stats.extra_time_bought += 1;
-            }
+            ShopItem::DoubleXp => self.add_double_xp(now),
+            ShopItem::ExtraTime => self.add_extra_time(),
             ShopItem::HeadStart => self.head_start_items += 1,
             ShopItem::ForcedTrade => self.forced_trade_items += 1,
             ShopItem::Skin(i) => {
@@ -221,17 +159,6 @@ impl Profile {
             }
         }
         true
-    }
-
-    pub fn xp_needed(&self) -> u64 {
-        config::xp_to_next(self.level)
-    }
-
-    /// Adds XP (doubled if Double XP is on), levelling up as often as needed.
-    /// Returns the XP actually added and the level-ups.
-    pub fn grant_xp(&mut self, base: u64, now: u64) -> (u64, Vec<LevelUp>) {
-        let amount = if self.double_xp_active(now) { base * 2 } else { base };
-        (amount, self.add_xp(amount))
     }
 
     pub fn has(&self, b: Badge) -> bool {
@@ -244,8 +171,7 @@ impl Profile {
             return false;
         }
         self.badges.push(EarnedBadge { badge: b, at: now, seen: false });
-        self.tokens += b.tokens();
-        self.stats.tokens_earned += b.tokens();
+        self.earn_tokens(b.tokens());
         true
     }
 
@@ -268,8 +194,7 @@ impl Profile {
         if d.history.len() > 60 {
             d.history.remove(0);
         }
-        self.tokens += total;
-        self.stats.tokens_earned += total;
+        self.earn_tokens(total);
         self.stats.daily_completed += 1;
         if r.won {
             self.stats.daily_won += 1;
@@ -281,27 +206,8 @@ impl Profile {
     /// tokens. Returns the tokens taken.
     pub fn pay_advice_loss(&mut self, used: u64) -> u64 {
         let taken = (used * config::ADVICE_LOSS_TOKENS).min(self.tokens);
-        self.tokens -= taken;
-        self.stats.tokens_spent += taken;
+        self.spend_tokens(taken);
         taken
-    }
-
-    pub fn add_xp(&mut self, amount: u64) -> Vec<LevelUp> {
-        self.xp += amount;
-        self.stats.xp_earned += amount;
-        let mut ups = Vec::new();
-        while self.xp >= self.xp_needed() {
-            self.xp -= self.xp_needed();
-            self.level += 1;
-            let tokens = config::tokens_for_reaching(self.level);
-            self.tokens += tokens;
-            self.stats.tokens_earned += tokens;
-            ups.push(LevelUp {
-                level: self.level,
-                tokens,
-            });
-        }
-        ups
     }
 }
 
@@ -345,47 +251,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn levelling() {
-        let mut p = Profile::default();
-        assert_eq!(p.tokens, 0);
-        assert!(p.add_xp(99).is_empty());
-        let ups = p.add_xp(1 + 264 + 10);
-        assert_eq!(ups.len(), 2);
-        assert_eq!(p.level, 3);
-        assert_eq!(p.xp, 10);
-        assert_eq!(p.tokens, 9 + 11);
-        // A big win can cross several levels at once.
-        let mut p = Profile::default();
-        let ups = p.add_xp(100 + 264 + 466 + 5);
-        assert_eq!(ups.iter().map(|u| u.level).collect::<Vec<_>>(), vec![2, 3, 4]);
-        assert_eq!(p.xp, 5);
-    }
-
-    #[test]
-    fn double_xp_is_wall_clock_and_doubles_everything() {
-        let mut p = Profile {
-            tokens: 100,
-            ..Default::default()
-        };
-        assert!(p.buy(ShopItem::DoubleXp, 1_000));
-        assert!(p.double_xp_active(1_000 + 60_000));
-        assert!(!p.double_xp_active(1_000 + config::double_xp_ms()));
-        let mut q = p.clone();
-        assert_eq!(q.grant_xp(40, 2_000).0, 80);
-        assert_eq!(q.grant_xp(40, 1_000 + config::double_xp_ms()).0, 40);
-        // Buying while active stacks.
-        assert!(p.buy(ShopItem::DoubleXp, 2_000));
-        assert_eq!(p.double_xp_until, Some(1_000 + 2 * config::double_xp_ms()));
-        assert_eq!(p.tokens, 40);
-        assert!(!p.buy(ShopItem::ExtraTime, 2_000));
-    }
-
-    #[test]
     fn shop_items_and_skins() {
-        let mut p = Profile {
-            tokens: 500,
-            ..Default::default()
-        };
+        let mut p = Profile::default();
+        p.earn_tokens(500);
         assert!(p.buy(ShopItem::HeadStart, 0));
         assert!(p.buy(ShopItem::ForcedTrade, 0));
         assert_eq!((p.head_start_items, p.forced_trade_items), (1, 1));

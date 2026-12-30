@@ -1,6 +1,6 @@
 //! The auction: bidders, the current bid, and your bid box.
 
-use crate::anim::{mix, pulse};
+use arcade::anim::{mix, pulse};
 use crate::app::Services;
 use crate::game::{Action, Auction, HUMAN};
 use crate::match_state::Match;

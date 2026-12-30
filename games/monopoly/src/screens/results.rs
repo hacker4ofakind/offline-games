@@ -1,10 +1,11 @@
-use crate::anim::{self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse};
-use crate::app::{Nav, Services, render_status_strip};
+use arcade::anim::{self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse};
+use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::config;
 use crate::profile::MatchReward;
-use crate::sound::Sfx;
+use crate::sound::sfx;
 use crate::ui::board::piece;
 use crate::ui::{self, bigtext, bold, fg, hints, put, put_centered, put_right, theme};
+use arcade::progress::after_xp;
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -28,16 +29,6 @@ pub struct ResultsScreen {
     verdict_played: bool,
     levels_played: usize,
     level_flash: Option<Instant>,
-}
-
-/// Level and XP-within-level after adding `add` XP.
-fn simulate(level: u32, xp: u64, add: u64) -> (u32, u64) {
-    let (mut l, mut x) = (level, xp + add);
-    while x >= config::xp_to_next(l) {
-        x -= config::xp_to_next(l);
-        l += 1;
-    }
-    (l, x)
 }
 
 /// Each recap category in the colour that suits it.
@@ -149,17 +140,17 @@ impl ResultsScreen {
             self.verdict_played = true;
             let bankrupt = self.r.standings.iter().any(|(seat, _, _, out)| *seat == 0 && *out);
             s.play(match (&self.r.daily, self.r.won) {
-                (_, true) => Sfx::Win,
-                (Some(_), false) if !bankrupt => Sfx::Coins,
-                _ => Sfx::Lose,
+                (_, true) => sfx::WIN,
+                (Some(_), false) if !bankrupt => sfx::COINS,
+                _ => sfx::LOSE,
             });
         }
-        let (level, _) = simulate(self.r.start_level, self.r.start_xp, self.gained_so_far(s.now));
+        let (level, _) = after_xp(self.r.start_level, self.r.start_xp, self.gained_so_far(s.now));
         let crossed = (level - self.r.start_level) as usize;
         if crossed > self.levels_played {
             self.levels_played = crossed;
             self.level_flash = Some(s.now);
-            s.play(Sfx::LevelUp);
+            s.play(sfx::LEVEL_UP);
         }
         Nav::Stay
     }
@@ -171,11 +162,11 @@ impl ResultsScreen {
                 self.opened = s.now - Duration::from_millis(self.end_ms());
                 return Nav::Stay;
             }
-            s.play(Sfx::Click);
+            s.play(sfx::CLICK);
             if self.r.daily.is_some() {
                 return Nav::To(crate::app::Screen::Daily(crate::screens::daily::DailyScreen::new(s)));
             }
-            return Nav::menu(s);
+            return to_menu(s);
         }
         Nav::Stay
     }
@@ -188,7 +179,7 @@ impl ResultsScreen {
         let b = r.currency;
         let (x0, y0) = (c.x as i32, c.y as i32);
         let top = y0 + 2 + ((c.height as i32 - 44) / 2).max(0);
-        render_status_strip(buf, c, y0, s, " MONOPOLY  ·  Results");
+        render_status_strip(buf, c, y0, s, "Results");
 
         // Verdict.
         if el >= VERDICT_AT {
@@ -311,7 +302,7 @@ impl ResultsScreen {
 
         // Level bar filling up (possibly across several levels).
         if el >= LINES_AT && r.daily.is_none() {
-            let (level, xp) = simulate(r.start_level, r.start_xp, self.gained_so_far(now));
+            let (level, xp) = after_xp(r.start_level, r.start_xp, self.gained_so_far(now));
             let need = config::xp_to_next(level);
             let y = top + 29;
             let label = format!("Level {level}");

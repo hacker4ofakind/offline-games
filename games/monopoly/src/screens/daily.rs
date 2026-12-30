@@ -1,12 +1,12 @@
 //! Today's daily challenge: the twist, the attempts, the latest result with
 //! Complete or Try again, the streak, and the last two weeks.
 
-use crate::anim::{mix, pulse};
-use crate::app::{Nav, Screen, Services, render_status_strip};
+use arcade::anim::{mix, pulse};
+use crate::app::{Nav, Screen, Services, render_status_strip, to_menu};
 use crate::config;
 use crate::daily::{self, Twist};
 use crate::screens::game::GameScreen;
-use crate::sound::Sfx;
+use crate::sound::sfx;
 use crate::ui::{self, bold, fg, hints, put, put_centered, put_right, theme};
 use chrono::Datelike;
 use crossterm::event::{KeyCode, KeyEvent};
@@ -44,21 +44,21 @@ impl DailyScreen {
         let armed = self.retry_armed.take().is_some_and(|at| s.now.duration_since(at).as_millis() < 4_000);
         match k.code {
             KeyCode::Esc | KeyCode::Backspace => {
-                s.play(Sfx::Click);
-                Nav::menu(s)
+                s.play(sfx::CLICK);
+                to_menu(s)
             }
             KeyCode::Enter | KeyCode::Char(' ') if Self::in_progress(s) => {
-                s.play(Sfx::Click);
+                s.play(sfx::CLICK);
                 s.save.enter_daily();
                 Nav::To(Screen::Game(GameScreen::new(s)))
             }
             KeyCode::Enter | KeyCode::Char(' ') if d.attempts == 0 && !d.completed => {
-                s.play(Sfx::Click);
+                s.play(sfx::CLICK);
                 Self::start(s)
             }
             KeyCode::Char('c' | 'C') if d.result.is_some() && !d.completed => {
                 if let Some(paid) = s.save.profile.complete_daily() {
-                    s.play(Sfx::Coins);
+                    s.play(sfx::COINS);
                     s.toast(format!("Daily challenge complete: +{paid} tokens"), theme::GOLD);
                     for b in s.save.profile.award_career(s.wall) {
                         s.toast(format!("Badge earned: {} {}  ·  +{} tokens", b.icon(), b.name(), b.tokens()), theme::GOLD);
@@ -69,7 +69,7 @@ impl DailyScreen {
             }
             KeyCode::Char('r' | 'R') if d.result.is_some() && d.can_retry() => {
                 if armed {
-                    s.play(Sfx::Click);
+                    s.play(sfx::CLICK);
                     Self::start(s)
                 } else {
                     self.retry_armed = Some(s.now);
@@ -81,7 +81,7 @@ impl DailyScreen {
     }
 
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
-        render_status_strip(buf, c, c.y as i32, s, " MONOPOLY  ·  Daily challenge");
+        render_status_strip(buf, c, c.y as i32, s, "Daily challenge");
         let d = &s.save.profile.daily;
         let b = s.save.settings.board;
         let twist = Twist::of(d.day);

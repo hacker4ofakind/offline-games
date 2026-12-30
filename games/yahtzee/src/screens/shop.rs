@@ -1,8 +1,8 @@
-use crate::anim::{self, ease_out_back, mix, progress, pulse};
-use crate::app::{ModalKind, Nav, Services, render_status_strip};
+use arcade::anim::{self, ease_out_back, mix, progress, pulse};
+use crate::app::{ModalKind, Nav, Services, render_status_strip, to_menu};
 use crate::profile::ShopItem;
-use crate::sound::Sfx;
-use crate::ui::{self, bigtext, bold, fg, hints, put, put_centered, theme};
+use crate::sound::sfx;
+use arcade::ui::{self, bigtext, bold, fg, hints, put, put_centered, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -25,7 +25,7 @@ impl ShopScreen {
         }
     }
 
-    pub fn update(&mut self, s: &mut Services) -> crate::app::Nav {
+    pub fn update(&mut self, s: &mut Services) -> Nav {
         // The balance counts down smoothly after a purchase.
         let target = s.save.profile.tokens as f32;
         self.shown_tokens += (target - self.shown_tokens) * 0.12;
@@ -34,7 +34,7 @@ impl ShopScreen {
         }
         // Breaks lock the shop (the app moves to the menu when one starts).
         if s.on_break() {
-            return Nav::menu(s);
+            return to_menu(s);
         }
         Nav::Stay
     }
@@ -46,8 +46,8 @@ impl ShopScreen {
                 self.moved_at = s.now;
             }
             KeyCode::Esc | KeyCode::Backspace => {
-                s.play(Sfx::Click);
-                return Nav::menu(s);
+                s.play(sfx::CLICK);
+                return to_menu(s);
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
                 let item = ShopItem::ALL[self.selected];
@@ -65,7 +65,7 @@ impl ShopScreen {
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
         let t = s.t();
         let now = s.now;
-        render_status_strip(buf, c, c.y as i32, s, " YAHTZEE  ·  Shop");
+        render_status_strip(buf, c, c.y as i32, s, "Shop");
 
         // Big token balance.
         let bal = format!("{}", self.shown_tokens.round() as u64);

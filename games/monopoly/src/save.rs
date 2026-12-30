@@ -1,14 +1,10 @@
-//! Everything persistent, stored as one JSON file in the local app-data
-//! folder: `%LOCALAPPDATA%\TerminalMonopoly\save.json`.
+//! Everything persistent, stored as one JSON file.
 
 use crate::game::board::BoardKind;
 use crate::match_state::Match;
-use crate::pomodoro::Pomodoro;
 use crate::profile::Profile;
+use arcade::Audio;
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::io;
-use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BotSpeed {
@@ -42,8 +38,8 @@ impl BotSpeed {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub muted: bool,
-    pub volume: f32,
+    #[serde(flatten)]
+    pub audio: Audio,
     pub board: BoardKind,
     pub bot_speed: BotSpeed,
     /// Foul play (dodging the bots with tokens and the like) makes them
@@ -54,8 +50,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            muted: false,
-            volume: 0.8,
+            audio: Audio::default(),
             board: BoardKind::Us,
             bot_speed: BotSpeed::Normal,
             grudges: true,
@@ -67,10 +62,6 @@ impl Default for Settings {
 #[serde(default)]
 pub struct SaveData {
     pub profile: Profile,
-    /// This game's copy of the timer shared by all the offline games (see
-    /// `pomodoro::SharedPomodoro`); the shared file is the real one.
-    #[serde(skip)]
-    pub pomodoro: Pomodoro,
     pub current_match: Option<Match>,
     pub settings: Settings,
     /// The daily challenge's own slot. While it's being played it swaps
@@ -117,51 +108,29 @@ impl SaveData {
     }
 }
 
-pub fn data_dir() -> PathBuf {
-    let base = dirs::data_local_dir()
-        .or_else(|| {
-            std::env::current_exe()
-                .ok()
-                .and_then(|p| p.parent().map(PathBuf::from))
-        })
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("TerminalMonopoly")
-}
-
-fn save_path() -> PathBuf {
-    data_dir().join("save.json")
-}
-
-pub fn load() -> SaveData {
-    let path = save_path();
-    match fs::read_to_string(&path) {
-        Ok(text) => match serde_json::from_str::<SaveData>(&text) {
-            Ok(mut data) => {
-                // Closed in the middle of a daily: the regular match goes back.
-                data.leave_daily();
-                for m in data.current_match.iter_mut().chain(data.daily_match.iter_mut()) {
-                    m.game.record = true;
-                    m.give_personalities();
-                }
-                data
-            }
-            Err(_) => {
-                // Keep the broken file around rather than silently losing it.
-                let _ = fs::rename(&path, path.with_extension("corrupt.json"));
-                SaveData::default()
-            }
-        },
-        Err(_) => SaveData::default(),
+impl arcade::Save for SaveData {
+    type Profile = Profile;
+    fn profile(&self) -> &Profile {
+        &self.profile
     }
-}
+    fn profile_mut(&mut self) -> &mut Profile {
+        &mut self.profile
+    }
+    fn audio(&self) -> Audio {
+        self.settings.audio
+    }
+    fn audio_mut(&mut self) -> &mut Audio {
+        &mut self.settings.audio
+    }
 
-/// Atomic write: a crash mid-save can never leave a half-written file.
-pub fn store(data: &SaveData) -> io::Result<()> {
-    fs::create_dir_all(data_dir())?;
-    let path = save_path();
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, serde_json::to_string(data)?)?;
-    fs::rename(tmp, path)
+    fn loaded(&mut self) {
+        // Closed in the middle of a daily: the regular match goes back.
+        self.leave_daily();
+        for m in self.current_match.iter_mut().chain(self.daily_match.iter_mut()) {
+            m.game.record = true;
+            m.give_personalities();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -215,5 +184,22 @@ mod tests {
         // Same dice after reloading.
         let (mut ga, mut gb) = (a.game, b.game);
         assert_eq!(ga.rng.next_u64(), gb.rng.next_u64());
+    }
+
+    /// The layout saves had before the shared crate existed.
+    #[test]
+    fn saves_keep_their_layout() {
+        let old = r#"{"profile":{"level":4,"xp":7,"tokens":12,"extra_time_items":2,"head_start_items":1,
+            "skins_owned":[0],"stats":{"rerolls":3,"tokens_earned":40,"tokens_spent":28,"xp_earned":900,
+            "waits_taken":5}},"settings":{"muted":true,"volume":0.5,"bot_speed":"Fast"}}"#;
+        let save: SaveData = serde_json::from_str(old).unwrap();
+        let p = &save.profile;
+        assert_eq!((p.level, p.xp, p.tokens, p.extra_time_items, p.head_start_items), (4, 7, 12, 2, 1));
+        assert_eq!((p.stats.rerolls, p.stats.tokens_earned, p.stats.waits_taken), (3, 40, 5));
+        assert!(save.settings.audio.muted && save.settings.bot_speed == BotSpeed::Fast);
+        let new = serde_json::to_value(&save).unwrap();
+        assert_eq!(new["profile"]["tokens"], 12);
+        assert_eq!(new["profile"]["stats"]["xp_earned"], 900);
+        assert_eq!(new["settings"]["volume"], 0.5);
     }
 }

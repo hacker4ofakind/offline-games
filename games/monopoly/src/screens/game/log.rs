@@ -139,7 +139,7 @@ fn describe_raw(e: &Event, b: BoardKind, skin: Option<usize>) -> Vec<Seg> {
         Event::TurnStart { player } => {
             let (_, color) = piece(*player, skin);
             let name = if *player == HUMAN { "Your turn".to_string() } else { format!("{}'s turn", seat_name(*player)) };
-            vec![(format!("── {name} ──"), crate::anim::mix(color, theme::FAINT, 0.35))]
+            vec![(format!("── {name} ──"), arcade::anim::mix(color, theme::FAINT, 0.35))]
         }
         Event::Dice { player, a, b: d2, why } => {
             let doubles = if a == d2 && *why != DiceWhy::Utility { "  doubles!" } else { "" };

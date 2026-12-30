@@ -1,83 +1,69 @@
-//! Everything persistent, stored as one JSON file in the local app-data folder.
+//! Everything persistent, stored as one JSON file.
 
 use crate::game::Match;
-use crate::pomodoro::Pomodoro;
 use crate::profile::Profile;
+use arcade::{Audio, Game, storage};
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::io;
 use std::path::PathBuf;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub muted: bool,
-    pub volume: f32,
+    #[serde(flatten)]
+    pub audio: Audio,
     pub fast_bot: bool,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings {
-            muted: false,
-            volume: 0.8,
-            fast_bot: false,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SaveData {
     pub profile: Profile,
-    /// This game's copy of the timer shared by all the offline games (see
-    /// `pomodoro::SharedPomodoro`). Read from old saves only to seed the
-    /// shared file the first time; never written here any more.
-    #[serde(skip_serializing)]
-    pub pomodoro: Pomodoro,
     pub current_match: Option<Match>,
     pub settings: Settings,
 }
 
-pub fn data_dir() -> PathBuf {
-    let base = dirs::data_local_dir()
-        .or_else(|| {
-            std::env::current_exe()
-                .ok()
-                .and_then(|p| p.parent().map(PathBuf::from))
-        })
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("TerminalYahtzee")
-}
-
-fn save_path() -> PathBuf {
-    data_dir().join("save.json")
-}
-
-pub fn strategy_path() -> PathBuf {
-    data_dir().join("hard_bot_strategy.bin")
-}
-
-pub fn load() -> SaveData {
-    let path = save_path();
-    match fs::read_to_string(&path) {
-        Ok(text) => match serde_json::from_str(&text) {
-            Ok(data) => data,
-            Err(_) => {
-                // Keep the broken file around rather than silently losing it.
-                let _ = fs::rename(&path, path.with_extension("corrupt.json"));
-                SaveData::default()
-            }
-        },
-        Err(_) => SaveData::default(),
+impl arcade::Save for SaveData {
+    type Profile = Profile;
+    fn profile(&self) -> &Profile {
+        &self.profile
+    }
+    fn profile_mut(&mut self) -> &mut Profile {
+        &mut self.profile
+    }
+    fn audio(&self) -> Audio {
+        self.settings.audio
+    }
+    fn audio_mut(&mut self) -> &mut Audio {
+        &mut self.settings.audio
     }
 }
 
-/// Atomic write: a crash mid-save can never leave a half-written file.
-pub fn store(data: &SaveData) -> io::Result<()> {
-    fs::create_dir_all(data_dir())?;
-    let path = save_path();
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, serde_json::to_string_pretty(data)?)?;
-    fs::rename(tmp, path)
+/// The Hard bot's solved strategy, cached next to the save.
+pub fn strategy_path() -> PathBuf {
+    storage::data_dir(crate::Yahtzee::INFO.data_dir).join("hard_bot_strategy.bin")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The layout saves had before the shared crate existed.
+    #[test]
+    fn saves_keep_their_layout() {
+        let old = r#"{"profile":{"level":4,"xp":7,"tokens":12,"double_xp_start":null,"double_xp_until":null,
+            "extra_time_items":2,"stats":{"by_difficulty":[],"abandoned":1,"yahtzees":3,"upper_bonuses":0,
+            "tokens_earned":40,"tokens_spent":28,"xp_earned":900,"double_xp_bought":1,"extra_time_bought":2,
+            "extra_time_used":0,"waits_taken":5}},"current_match":null,
+            "settings":{"muted":true,"volume":0.5,"fast_bot":true}}"#
+            .replace("\"by_difficulty\":[],", "");
+        let save: SaveData = serde_json::from_str(&old).unwrap();
+        let p = &save.profile;
+        assert_eq!((p.level, p.xp, p.tokens, p.extra_time_items), (4, 7, 12, 2));
+        assert_eq!((p.stats.yahtzees, p.stats.tokens_earned, p.stats.waits_taken), (3, 40, 5));
+        assert!(save.settings.audio.muted && save.settings.fast_bot);
+        let new = serde_json::to_value(&save).unwrap();
+        assert_eq!(new["profile"]["tokens"], 12);
+        assert_eq!(new["profile"]["stats"]["xp_earned"], 900);
+        assert_eq!(new["settings"]["volume"], 0.5);
+    }
 }

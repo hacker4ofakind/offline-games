@@ -3,11 +3,11 @@
 //! career badge is one emblem that takes the name and colour of its highest
 //! tier.
 
-use crate::anim::{ease_in_out, elapsed_ms, mix, progress, pulse};
-use crate::app::{Nav, Services, render_status_strip};
+use arcade::anim::{ease_in_out, elapsed_ms, mix, progress, pulse};
+use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::badges::{Badge, Section};
 use crate::profile::Profile;
-use crate::sound::Sfx;
+use crate::sound::sfx;
 use crate::ui::{self, bold, fg, hints, put, put_centered, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
@@ -103,8 +103,8 @@ impl BadgesScreen {
                     e.seen = true;
                 }
                 s.persist();
-                s.play(Sfx::Click);
-                return Nav::menu(s);
+                s.play(sfx::CLICK);
+                return to_menu(s);
             }
             KeyCode::Right | KeyCode::Char('l') => {
                 col += 1;
@@ -125,14 +125,14 @@ impl BadgesScreen {
             _ => return Nav::Stay,
         }
         self.selected = (row, col.min(rows[row].1.len() - 1));
-        s.play(Sfx::Click);
+        s.play(sfx::CLICK);
         Nav::Stay
     }
 
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
         let p = &s.save.profile;
         let earned = p.badges.len();
-        render_status_strip(buf, c, c.y as i32, s, &format!(" MONOPOLY  ·  Badges  ({earned} of {})", Badge::ALL.len()));
+        render_status_strip(buf, c, c.y as i32, s, &format!("Badges  ({earned} of {})", Badge::ALL.len()));
         let per_row = 9;
         let w = per_row * CELL_W + 4;
         let x0 = c.x as i32 + (c.width as i32 - w) / 2;

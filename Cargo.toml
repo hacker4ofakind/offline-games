@@ -1,0 +1,35 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "games/*", "launcher"]
+default-members = ["launcher"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+repository = "https://github.com/hacker4ofakind/offline-games"
+
+[workspace.dependencies]
+arcade = { path = "crates/arcade" }
+monopoly = { path = "games/monopoly" }
+yahtzee = { path = "games/yahtzee" }
+
+ratatui = "0.30.2"
+crossterm = "0.29.0"
+rodio = "0.23.0"
+rand = "0.10.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+dirs = "7.0.0"
+rayon = "1.12.0"
+ctrlc = "3.5.2"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+
+[profile.dev]
+# Bots search and simulate: far too slow unoptimised.
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"

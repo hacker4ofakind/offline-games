@@ -1,19 +1,14 @@
 # Terminal Yahtzee
 
-A fully offline Yahtzee for the terminal, written in Rust with ratatui and
-crossterm. You play against an Easy, Medium or Hard bot, earn XP and tokens,
-and a built-in pomodoro timer keeps sessions short.
-
-## Build & run
+You play against an Easy, Medium or Hard bot and earn XP and tokens. Part of
+[Offline Games](../../README.md); to run it without the launcher:
 
 ```
-cargo build --release
-target\release\yahtzee.exe
+cargo run --release -p yahtzee
 ```
 
-The exe is self-contained (sounds are embedded at build time), so you can copy
-it anywhere. It needs a terminal window of at least **100 x 30** characters
-(the Windows Terminal default of 120 x 30 fits).
+It needs a terminal window of at least **100 x 30** characters (the Windows
+Terminal default of 120 x 30 fits).
 
 ## Rules
 
@@ -40,17 +35,6 @@ once per match. The wait blocks everything and survives restarts.
 Shop: Double XP for 20 minutes of real time (30 tokens), and "+10 minutes of
 play" (100 tokens, offered when a play session ends).
 
-All numbers live in `src/config.rs`.
-
-## Pomodoro
-
-40 minutes of play, then a 20-minute break during which only Quit works. The
-play clock runs whenever the game is open. If time runs out mid-match you
-finish your turn, the game is saved, and you return to the menu. Quitting and
-coming back within 15 minutes resumes the session; after 15+ minutes away a
-fresh session starts. Break start and last-played times are saved, so closing
-the game doesn't skip anything.
-
 ## The Hard bot
 
 Hard plays the mathematically optimal solitaire strategy. On first launch
@@ -64,17 +48,3 @@ maximising points to maximising its chance of beating your final score.
 Save data lives in `%LOCALAPPDATA%\TerminalYahtzee\`:
 `save.json` (profile, stats, timers, unfinished match) and
 `hard_bot_strategy.bin` (the cached strategy table, regenerated if deleted).
-
-## Sounds
-
-See [`assets/sounds/README.md`](assets/sounds/README.md).
-
-## Tests
-
-```
-cargo test                                  # rules, timers, profile, bots
-cargo test --release -- --ignored --nocapture --skip snapshots
-                                            # solver = 245.87, bot strengths
-SNAPSHOT_OUT=snap.txt cargo test snapshots -- --ignored
-                                            # headless walkthrough of every screen
-```

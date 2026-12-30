@@ -12,8 +12,9 @@ mod render;
 mod trade;
 mod worker;
 
-use crate::anim::{elapsed_ms, progress};
-use crate::app::{ModalKind, Nav, Screen, Services, finish_match};
+use arcade::Progression;
+use arcade::anim::{elapsed_ms, progress};
+use crate::app::{ModalKind, Nav, Screen, Services, finish_match, to_menu};
 use crate::bot::advice;
 use crate::config::{self, AdviceKind};
 use crate::game::board::Group;
@@ -22,7 +23,7 @@ use crate::game::grudge::Foul;
 use crate::game::{Action, CollectWhy, Event, HUMAN, Payee, Phase, View};
 use crate::match_state::Match;
 use crate::screens::results::ResultsScreen;
-use crate::sound::Sfx;
+use crate::sound::sfx;
 use crate::ui::theme;
 use crossterm::event::{KeyCode, KeyEvent};
 use property::PropertyView;
@@ -285,19 +286,19 @@ impl GameScreen {
         let dt = now.duration_since(self.last_frame).as_secs_f32();
         self.last_frame = now;
         if let Some(at) = self.closing {
-            return if elapsed_ms(at, now) > 650 { Nav::menu(s) } else { Nav::Stay };
+            return if elapsed_ms(at, now) > 650 { to_menu(s) } else { Nav::Stay };
         }
         self.poll_advice(s);
         if self.game_over_at.is_some_and(|at| now >= at) {
             return match finish_match(s) {
                 Some(reward) => Nav::To(Screen::Results(ResultsScreen::new(reward, s))),
-                None => Nav::menu(s),
+                None => to_menu(s),
             };
         }
         let wall = s.wall;
         let tokens = s.save.profile.tokens;
         let Some(m) = s.save.current_match.as_mut() else {
-            return Nav::menu(s);
+            return to_menu(s);
         };
         if m.daily.is_some() {
             // No tokens in a daily challenge, and so no 5-minute wait.
@@ -315,7 +316,7 @@ impl GameScreen {
                 m.game.tokens.tokens += 1;
                 s.save.profile.tokens += 1;
                 s.save.profile.stats.tokens_earned += 1;
-                s.play(Sfx::Alarm);
+                s.play(sfx::ALARM);
                 self.say("Your token is here! Use it now or keep it.", theme::GOLD, now);
                 s.persist();
             }
@@ -334,13 +335,13 @@ impl GameScreen {
             }
             if sound {
                 self.rolloff_sounded = round + 1;
-                s.play(Sfx::Roll);
+                s.play(sfx::ROLL);
             }
             return Nav::Stay;
         }
 
         // Track when the play session ran out.
-        if s.save.pomodoro.time_up() {
+        if s.pomodoro.time_up() {
             if self.time_up_at.is_none() {
                 let m = s.save.current_match.as_ref().unwrap();
                 self.time_up_at = Some((m.game.current(), m.game.turn_no));
@@ -354,7 +355,7 @@ impl GameScreen {
         self.glide(dt);
 
         let Some(m) = s.save.current_match.as_mut() else {
-            return Nav::menu(s);
+            return to_menu(s);
         };
         // A bot's answer that no longer matters (it isn't a bot's move any
         // more) must never leave the worker looking busy.
@@ -487,13 +488,13 @@ impl GameScreen {
         }
         new_badges.extend(career);
         for b in new_badges {
-            s.play(Sfx::LevelUp);
+            s.play(sfx::LEVEL_UP);
             s.toast(format!("Badge earned: {} {}  ·  +{} tokens", b.icon(), b.name(), b.tokens()), theme::GOLD);
         }
         for (text, ups) in xp_msgs {
             s.toast(text, theme::ACCENT);
             if let Some(up) = ups.last() {
-                s.play(Sfx::LevelUp);
+                s.play(sfx::LEVEL_UP);
                 s.toast(
                     format!("Level up! Level {} · +{} tokens", up.level, ups.iter().map(|u| u.tokens).sum::<u64>()),
                     theme::GOLD,
@@ -561,7 +562,7 @@ impl GameScreen {
                     self.go_flash_at = Some(now);
                 }
                 if self.hop_ticks == hop {
-                    s.play(Sfx::Move);
+                    s.play(sfx::MOVE);
                 }
             }
         }
@@ -633,17 +634,17 @@ impl GameScreen {
                     player: *player,
                 });
                 if dur > 0 || human_turn {
-                    s.play(Sfx::Roll);
+                    s.play(sfx::ROLL);
                 }
             }
             Event::Salary { player, amount } => {
                 self.popups.push(Popup { seat: *player, amount: *amount, at: now });
                 self.go_flash_at = Some(now);
                 if *player == HUMAN {
-                    s.play(Sfx::CashIn);
+                    s.play(sfx::CASH_IN);
                 }
             }
-            Event::GoToJail { .. } => s.play(Sfx::Jail),
+            Event::GoToJail { .. } => s.play(sfx::JAIL),
             Event::Card { player, deck, card } => {
                 self.card = Some(CardShow {
                     deck: *deck,
@@ -653,13 +654,13 @@ impl GameScreen {
                     flip_ms: (config::CARD_FLIP_MS as f32 * self.factor(s, step)) as u64,
                 });
                 if dur > 0 || human_turn {
-                    s.play(Sfx::Card);
+                    s.play(sfx::CARD);
                 }
             }
             Event::Bought { player, price, .. } => {
                 self.popups.push(Popup { seat: *player, amount: -price, at: now });
                 if *player == HUMAN {
-                    s.play(Sfx::Coins);
+                    s.play(sfx::COINS);
                 }
             }
             Event::Paid { from, to, amount, .. } => {
@@ -667,23 +668,23 @@ impl GameScreen {
                 if let Payee::Player(t) = to {
                     self.popups.push(Popup { seat: *t, amount: *amount, at: now });
                     if *t == HUMAN {
-                        s.play(Sfx::CashIn);
+                        s.play(sfx::CASH_IN);
                     }
                 }
             }
             Event::Collected { player, amount, why } => {
                 self.popups.push(Popup { seat: *player, amount: *amount, at: now });
                 if *player == HUMAN || *why == CollectWhy::Pot {
-                    s.play(Sfx::CashIn);
+                    s.play(sfx::CASH_IN);
                 }
             }
-            Event::Skipped { .. } => s.play(Sfx::Coins),
+            Event::Skipped { .. } => s.play(sfx::COINS),
             Event::Built { pos, player, level } => {
                 let ms = if *level == 5 { config::HOTEL_ANIM_MS } else { config::BUILD_POP_MS };
                 self.built_at[*pos as usize] = Some((now, ms));
                 self.razed_at[*pos as usize] = None;
                 if dur > 0 || *player == HUMAN {
-                    s.play(Sfx::Build);
+                    s.play(sfx::BUILD);
                 }
             }
             Event::Sold { player, pos, refund, .. } => {
@@ -701,10 +702,10 @@ impl GameScreen {
             }
             Event::AuctionEnd { winner: Some(w), amount, .. } => {
                 self.popups.push(Popup { seat: *w, amount: -amount, at: now });
-                s.play(Sfx::Deal);
+                s.play(sfx::DEAL);
             }
             Event::TradeDone { trade, .. } => {
-                s.play(Sfx::Deal);
+                s.play(sfx::DEAL);
                 if trade.from == HUMAN || trade.to == HUMAN {
                     let other = if trade.from == HUMAN { trade.to } else { trade.from };
                     let name = crate::ui::board::seat_name(other);
@@ -733,7 +734,7 @@ impl GameScreen {
                 if let Some(slot) = self.bankrupt_at.get_mut(*player as usize) {
                     *slot = Some(now);
                 }
-                s.play(Sfx::Bankrupt);
+                s.play(sfx::BANKRUPT);
             }
             _ => {}
         }
@@ -847,7 +848,7 @@ impl GameScreen {
     pub fn key(&mut self, k: KeyEvent, s: &mut Services) -> Nav {
         let now = s.now;
         let Some(m) = s.save.current_match.as_ref() else {
-            return Nav::menu(s);
+            return to_menu(s);
         };
         // During the token wait nothing at all is possible.
         if m.wait_started_at.is_some() || self.closing.is_some() || self.game_over_at.is_some() {
@@ -903,7 +904,7 @@ impl GameScreen {
                 }
                 KeyCode::Esc => {
                     self.bankrupt_choice = false;
-                    s.play(Sfx::Click);
+                    s.play(sfx::CLICK);
                 }
                 _ => {}
             }
@@ -923,7 +924,7 @@ impl GameScreen {
             && matches!(g.phase, Phase::Auction(_));
         match k.code {
             KeyCode::Esc => {
-                s.play(Sfx::Click);
+                s.play(sfx::CLICK);
                 self.mode = Mode::Pause(0);
                 return;
             }
@@ -1073,7 +1074,7 @@ impl GameScreen {
                         self.nope("You can still raise the money: press A or P.", now);
                     } else {
                         self.bankrupt_choice = true;
-                        s.play(Sfx::Click);
+                        s.play(sfx::CLICK);
                     }
                 }
                 _ => {}
@@ -1127,7 +1128,7 @@ impl GameScreen {
         if let Some(f) = foul {
             m.game.add_grudge(None, f);
         }
-        s.play(Sfx::Coins);
+        s.play(sfx::COINS);
         s.persist();
         true
     }
@@ -1144,7 +1145,7 @@ impl GameScreen {
             m.advice.used = m.advice.used.saturating_sub(1);
             m.advice.xp = m.advice.xp.saturating_sub(kind.xp(m.difficulty));
         }
-        s.play(Sfx::Coins);
+        s.play(sfx::COINS);
         s.persist();
     }
 
@@ -1343,7 +1344,7 @@ impl GameScreen {
         }
         let forced = s.save.profile.forced_trade_items > 0 && !m.game.forced_used && m.daily.is_none();
         self.mode = Mode::Trade(TradeEditor::new(&m.game, forced));
-        s.play(Sfx::Click);
+        s.play(sfx::CLICK);
     }
 
     fn property_key(&mut self, k: KeyEvent, s: &mut Services) {
@@ -1358,7 +1359,7 @@ impl GameScreen {
                 if !m.game.can_manage(HUMAN) {
                     self.nope("You can manage property during your own turn.", s.now);
                 } else if self.act(s, a) {
-                    s.play(Sfx::Click);
+                    s.play(sfx::CLICK);
                 }
             }
         }
@@ -1384,7 +1385,7 @@ impl GameScreen {
             trade::Outcome::Send(action) => {
                 if self.act(s, action) {
                     self.mode = Mode::Board;
-                    s.play(Sfx::Click);
+                    s.play(sfx::CLICK);
                 }
             }
         }
@@ -1398,7 +1399,7 @@ impl GameScreen {
             KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.mode = Mode::Pause((sel + 1) % N),
             KeyCode::Esc => self.mode = Mode::Board,
             KeyCode::Enter | KeyCode::Char(' ') => {
-                s.play(Sfx::Click);
+                s.play(sfx::CLICK);
                 match sel {
                     0 => self.mode = Mode::Board,
                     1 => {
@@ -1415,10 +1416,7 @@ impl GameScreen {
                         s.dirty = true;
                     }
                     _ => {
-                        let muted = !s.sound.muted;
-                        s.sound.muted = muted;
-                        s.save.settings.muted = muted;
-                        s.dirty = true;
+                        s.toggle_sound();
                     }
                 }
             }

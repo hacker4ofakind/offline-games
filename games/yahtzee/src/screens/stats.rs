@@ -1,8 +1,8 @@
-use crate::anim::{ease_out_cubic, progress};
-use crate::app::{Nav, Services, render_status_strip};
+use arcade::anim::{ease_out_cubic, progress};
+use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::game::Difficulty;
-use crate::sound::Sfx;
-use crate::ui::{self, bold, fg, hints, put, put_right, theme};
+use crate::sound::sfx;
+use arcade::ui::{self, bold, fg, hints, put, put_right, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -22,14 +22,14 @@ impl StatsScreen {
             k.code,
             KeyCode::Esc | KeyCode::Enter | KeyCode::Backspace | KeyCode::Char(' ')
         ) {
-            s.play(Sfx::Click);
-            return Nav::menu(s);
+            s.play(sfx::CLICK);
+            return to_menu(s);
         }
         Nav::Stay
     }
 
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
-        render_status_strip(buf, c, c.y as i32, s, " YAHTZEE  ·  Stats");
+        render_status_strip(buf, c, c.y as i32, s, "Stats");
         let p = &s.save.profile;
         let st = &p.stats;
         let grow = ease_out_cubic(progress(self.opened, s.now, 700));

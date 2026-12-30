@@ -1,7 +1,8 @@
 //! Level, XP, tokens, shop items and lifetime statistics.
 
-use crate::config::{self, DOUBLE_XP_COST, EXTRA_TIME_COST, STARTING_TOKENS};
+use crate::config::{DOUBLE_XP_COST, EXTRA_TIME_COST};
 use crate::game::Difficulty;
+use arcade::{LevelUp, Progress, Progression, Tally};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -23,49 +24,19 @@ pub struct Stats {
     pub abandoned: u32,
     pub yahtzees: u32,
     pub upper_bonuses: u32,
-    pub tokens_earned: u64,
-    pub tokens_spent: u64,
-    pub xp_earned: u64,
-    pub double_xp_bought: u32,
-    pub extra_time_bought: u32,
-    pub extra_time_used: u32,
-    pub waits_taken: u32,
+    #[serde(flatten)]
+    pub tally: Tally,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
-    pub level: u32,
-    /// XP towards the next level.
-    pub xp: u64,
-    pub tokens: u64,
-    /// When the current Double XP period started / ends (wall-clock ms).
-    pub double_xp_start: Option<u64>,
-    pub double_xp_until: Option<u64>,
-    /// "+10 minutes of play" items owned.
-    pub extra_time_items: u32,
+    #[serde(flatten)]
+    pub progress: Progress,
     pub stats: Stats,
 }
 
-impl Default for Profile {
-    fn default() -> Self {
-        Profile {
-            level: 1,
-            xp: 0,
-            tokens: STARTING_TOKENS,
-            double_xp_start: None,
-            double_xp_until: None,
-            extra_time_items: 0,
-            stats: Stats::default(),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LevelUp {
-    pub level: u32,
-    pub tokens: u64,
-}
+arcade::progression!(Profile, Stats);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShopItem {
@@ -103,65 +74,15 @@ impl ShopItem {
 }
 
 impl Profile {
-    pub fn double_xp_active(&self, now: u64) -> bool {
-        self.double_xp_until.is_some_and(|until| now < until)
-    }
-
-    /// (elapsed, total) in ms while Double XP is active.
-    pub fn double_xp_progress(&self, now: u64) -> Option<(u64, u64)> {
-        match (self.double_xp_start, self.double_xp_until) {
-            (Some(start), Some(until)) if now < until => {
-                Some((now.saturating_sub(start), until - start))
-            }
-            _ => None,
-        }
-    }
-
     pub fn buy(&mut self, item: ShopItem, now: u64) -> bool {
-        if self.tokens < item.cost() {
+        if !self.spend_tokens(item.cost()) {
             return false;
         }
-        self.tokens -= item.cost();
-        self.stats.tokens_spent += item.cost();
         match item {
-            ShopItem::DoubleXp => {
-                if self.double_xp_active(now) {
-                    self.double_xp_until = self.double_xp_until.map(|u| u + config::double_xp_ms());
-                } else {
-                    self.double_xp_start = Some(now);
-                    self.double_xp_until = Some(now + config::double_xp_ms());
-                }
-                self.stats.double_xp_bought += 1;
-            }
-            ShopItem::ExtraTime => {
-                self.extra_time_items += 1;
-                self.stats.extra_time_bought += 1;
-            }
+            ShopItem::DoubleXp => self.add_double_xp(now),
+            ShopItem::ExtraTime => self.add_extra_time(),
         }
         true
-    }
-
-    pub fn xp_needed(&self) -> u64 {
-        config::xp_to_next(self.level)
-    }
-
-    /// Adds XP, levelling up as many times as needed.
-    pub fn add_xp(&mut self, amount: u64) -> Vec<LevelUp> {
-        self.xp += amount;
-        self.stats.xp_earned += amount;
-        let mut ups = Vec::new();
-        while self.xp >= self.xp_needed() {
-            self.xp -= self.xp_needed();
-            self.level += 1;
-            let tokens = config::tokens_for_reaching(self.level);
-            self.tokens += tokens;
-            self.stats.tokens_earned += tokens;
-            ups.push(LevelUp {
-                level: self.level,
-                tokens,
-            });
-        }
-        ups
     }
 }
 
@@ -190,31 +111,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn levelling() {
+    fn shop() {
         let mut p = Profile::default();
-        assert_eq!(p.tokens, 0);
-        let ups = p.add_xp(99);
-        assert!(ups.is_empty());
-        let ups = p.add_xp(1 + 264 + 10);
-        assert_eq!(ups.len(), 2);
-        assert_eq!(p.level, 3);
-        assert_eq!(p.xp, 10);
-        assert_eq!(p.tokens, 9 + 11);
-    }
-
-    #[test]
-    fn double_xp_is_wall_clock() {
-        let mut p = Profile {
-            tokens: 100,
-            ..Default::default()
-        };
+        p.earn_tokens(131);
+        assert!(p.buy(ShopItem::ExtraTime, 1_000));
+        assert_eq!(p.extra_time_items, 1);
         assert!(p.buy(ShopItem::DoubleXp, 1_000));
         assert!(p.double_xp_active(1_000 + 60_000));
-        assert!(!p.double_xp_active(1_000 + config::double_xp_ms()));
-        // Buying while active stacks.
-        assert!(p.buy(ShopItem::DoubleXp, 2_000));
-        assert_eq!(p.double_xp_until, Some(1_000 + 2 * config::double_xp_ms()));
-        assert_eq!(p.tokens, 40);
-        assert!(!p.buy(ShopItem::ExtraTime, 2_000));
+        assert!(!p.buy(ShopItem::DoubleXp, 1_000), "1 token left");
+        assert_eq!((p.tokens, p.stats.tokens_spent), (1, 130));
     }
 }

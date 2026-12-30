@@ -1,11 +1,12 @@
-use crate::anim::{
+use arcade::anim::{
     self, ease_in_out, ease_out_back, ease_out_cubic, elapsed_ms, mix, progress, pulse,
 };
-use crate::app::{Nav, Services, render_status_strip};
+use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::config;
 use crate::profile::MatchReward;
-use crate::sound::Sfx;
-use crate::ui::{self, bigtext, bold, fg, hints, put, put_centered, put_right, theme};
+use crate::sound::sfx;
+use arcade::progress::after_xp;
+use arcade::ui::{self, bigtext, bold, fg, hints, put, put_centered, put_right, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -24,16 +25,6 @@ pub struct ResultsScreen {
     verdict_played: bool,
     levels_played: usize,
     level_flash: Option<Instant>,
-}
-
-/// Level and XP-within-level after adding `add` XP.
-fn simulate(level: u32, xp: u64, add: u64) -> (u32, u64) {
-    let (mut l, mut x) = (level, xp + add);
-    while x >= config::xp_to_next(l) {
-        x -= config::xp_to_next(l);
-        l += 1;
-    }
-    (l, x)
 }
 
 impl ResultsScreen {
@@ -68,12 +59,12 @@ impl ResultsScreen {
         if el >= VERDICT_AT && !self.verdict_played {
             self.verdict_played = true;
             s.play(match self.r.player.cmp(&self.r.bot) {
-                std::cmp::Ordering::Greater => Sfx::Win,
-                std::cmp::Ordering::Less => Sfx::Lose,
-                std::cmp::Ordering::Equal => Sfx::Score,
+                std::cmp::Ordering::Greater => sfx::WIN,
+                std::cmp::Ordering::Less => sfx::LOSE,
+                std::cmp::Ordering::Equal => sfx::SCORE,
             });
         }
-        let (level, _) = simulate(
+        let (level, _) = after_xp(
             self.r.start_level,
             self.r.start_xp,
             self.gained_so_far(s.now),
@@ -82,7 +73,7 @@ impl ResultsScreen {
         if crossed > self.levels_played {
             self.levels_played = crossed;
             self.level_flash = Some(s.now);
-            s.play(Sfx::LevelUp);
+            s.play(sfx::LEVEL_UP);
         }
         Nav::Stay
     }
@@ -94,8 +85,8 @@ impl ResultsScreen {
                 self.opened = s.now - Duration::from_millis(self.end_ms());
                 return Nav::Stay;
             }
-            s.play(Sfx::Click);
-            return Nav::menu(s);
+            s.play(sfx::CLICK);
+            return to_menu(s);
         }
         Nav::Stay
     }
@@ -106,7 +97,7 @@ impl ResultsScreen {
         let el = elapsed_ms(self.opened, now);
         let r = &self.r;
         let (x0, y0) = (c.x as i32, c.y as i32);
-        render_status_strip(buf, c, y0, s, " YAHTZEE  ·  Results");
+        render_status_strip(buf, c, y0, s, "Results");
 
         // Verdict.
         if el >= VERDICT_AT {
@@ -216,7 +207,7 @@ impl ResultsScreen {
 
         // Level bar filling up (possibly across several levels).
         if el >= LINES_AT {
-            let (level, xp) = simulate(r.start_level, r.start_xp, self.gained_so_far(now));
+            let (level, xp) = after_xp(r.start_level, r.start_xp, self.gained_so_far(now));
             let need = config::xp_to_next(level);
             let y = y0 + 22;
             let label = format!("Level {level}");

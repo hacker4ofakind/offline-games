@@ -3,14 +3,15 @@
 
 pub mod bigtext;
 pub mod dice;
+pub mod menu;
+pub mod session;
+pub mod toast;
 
-use crate::anim::mix;
+use crate::anim::{ease_out_cubic, mix, progress};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
-
-pub const CANVAS_W: u16 = 100;
-pub const CANVAS_H: u16 = 30;
+use std::time::Instant;
 
 pub mod theme {
     use ratatui::style::Color;
@@ -30,6 +31,59 @@ pub mod theme {
     pub const ACCENT: Color = Color::Rgb(182, 142, 255);
     pub const CALM: Color = Color::Rgb(120, 170, 220);
     pub const DIE: Color = Color::Rgb(232, 232, 240);
+}
+
+/// Black or white, whichever reads better on `bg`.
+pub fn contrast(bg: Color) -> Color {
+    if let Color::Rgb(r, g, b) = bg {
+        let l = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
+        if l > 150.0 {
+            return Color::Rgb(16, 16, 20);
+        }
+    }
+    Color::Rgb(250, 250, 250)
+}
+
+/// Greedy word wrap to `width` columns; words longer than a line are split.
+pub fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let mut word = word.to_string();
+        while word.chars().count() > width {
+            if !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            let head: String = word.chars().take(width).collect();
+            word = word.chars().skip(width).collect();
+            lines.push(head);
+        }
+        let need = line.chars().count() + usize::from(!line.is_empty()) + word.chars().count();
+        if need > width && !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(&word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+/// Cuts `s` to at most `n` characters, marking the cut with an ellipsis.
+pub fn clip(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        s.to_string()
+    } else if n == 0 {
+        String::new()
+    } else {
+        let mut out: String = s.chars().take(n - 1).collect();
+        out.push('…');
+        out
+    }
 }
 
 pub fn fg(c: Color) -> Style {
@@ -204,4 +258,37 @@ pub fn hints(buf: &mut Buffer, area: Rect, y: i32, items: &[(&str, &str)]) {
             x += 3;
         }
     }
+}
+
+/// Screens wipe in from the top when they appear.
+pub fn reveal(buf: &mut Buffer, area: Rect, canvas: Rect, since: Instant, now: Instant) {
+    let p = ease_out_cubic(progress(since, now, 260));
+    if p >= 1.0 {
+        return;
+    }
+    let edge = canvas.y + (canvas.height as f32 * p) as u16;
+    for y in edge..area.bottom() {
+        for x in area.left()..area.right() {
+            if let Some(cell) = buf.cell_mut((x, y)) {
+                if y == edge {
+                    cell.set_fg(theme::FAINT);
+                } else {
+                    cell.reset();
+                }
+            }
+        }
+    }
+}
+
+/// The whole screen while the window is smaller than `need`.
+pub fn too_small(buf: &mut Buffer, area: Rect, name: &str, need: (u16, u16)) {
+    clear(buf, area, None);
+    let size = format!(
+        "{name} needs at least {} x {} characters, this one is {} x {}",
+        need.0, need.1, area.width, area.height
+    );
+    let y = area.y as i32 + area.height as i32 / 2 - 1;
+    put_centered(buf, area, y, "Please enlarge the window", bold(theme::GOLD));
+    put_centered(buf, area, y + 1, &size, fg(theme::DIM));
+    put_centered(buf, area, y + 2, "(maximise it, or zoom out with Ctrl and -)", fg(theme::FAINT));
 }

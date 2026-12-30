@@ -1,8 +1,8 @@
-use crate::anim::{ease_out_cubic, progress};
-use crate::app::{Nav, Services, render_status_strip};
+use arcade::anim::{ease_out_cubic, progress};
+use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::game::BotKind;
 use crate::match_state::Difficulty;
-use crate::sound::Sfx;
+use crate::sound::sfx;
 use crate::ui::{self, bold, fg, hints, put, put_right, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
@@ -20,14 +20,14 @@ impl StatsScreen {
 
     pub fn key(&mut self, k: KeyEvent, s: &mut Services) -> Nav {
         if matches!(k.code, KeyCode::Esc | KeyCode::Enter | KeyCode::Backspace | KeyCode::Char(' ')) {
-            s.play(Sfx::Click);
-            return Nav::menu(s);
+            s.play(sfx::CLICK);
+            return to_menu(s);
         }
         Nav::Stay
     }
 
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
-        render_status_strip(buf, c, c.y as i32, s, " MONOPOLY  ·  Stats");
+        render_status_strip(buf, c, c.y as i32, s, "Stats");
         let p = &s.save.profile;
         let st = &p.stats;
         let b = s.save.settings.board;

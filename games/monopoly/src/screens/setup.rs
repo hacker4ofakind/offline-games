@@ -1,12 +1,12 @@
 //! Match setup: difficulty (which bots you face) and this match's house rules.
 
-use crate::anim::{ease_out_back, mix, progress, pulse};
-use crate::app::{ModalKind, Nav, Screen, Services, begin_match, render_status_strip};
+use arcade::anim::{ease_out_back, mix, progress, pulse};
+use crate::app::{ModalKind, Nav, Screen, Services, begin_match, render_status_strip, to_menu};
 use crate::config;
 use crate::game::Rules;
 use crate::match_state::Difficulty;
 use crate::screens::game::GameScreen;
-use crate::sound::Sfx;
+use crate::sound::sfx;
 use crate::ui::board::piece;
 use crate::ui::{self, bold, fg, hints, put, put_centered, theme};
 use crossterm::event::{KeyCode, KeyEvent};
@@ -94,7 +94,7 @@ impl SetupScreen {
             KeyCode::Up | KeyCode::Char('k') => self.focus = (self.focus + n - 1) % n,
             KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.focus = (self.focus + 1) % n,
             KeyCode::Char(' ') if self.focus > 0 => {
-                s.play(Sfx::Click);
+                s.play(sfx::CLICK);
                 let r = &mut self.rules;
                 match rows[self.focus - 1] {
                     RuleRow::FreeParking => r.free_parking = !r.free_parking,
@@ -109,8 +109,8 @@ impl SetupScreen {
                 }
             }
             KeyCode::Esc | KeyCode::Backspace => {
-                s.play(Sfx::Click);
-                return Nav::menu(s);
+                s.play(sfx::CLICK);
+                return to_menu(s);
             }
             KeyCode::Enter => {
                 let d = Difficulty::ALL[self.selected];
@@ -118,7 +118,7 @@ impl SetupScreen {
                     s.open_modal(ModalKind::AbandonMatch(d, self.rules));
                     return Nav::Stay;
                 }
-                s.play(Sfx::Click);
+                s.play(sfx::CLICK);
                 begin_match(s, d, self.rules);
                 return Nav::To(Screen::Game(GameScreen::new(s)));
             }
@@ -130,7 +130,7 @@ impl SetupScreen {
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
         let t = s.t();
         let b = s.save.settings.board;
-        render_status_strip(buf, c, c.y as i32, s, " MONOPOLY  ·  New match");
+        render_status_strip(buf, c, c.y as i32, s, "New match");
         let top = c.y as i32 + 2 + ((c.height as i32 - 40) / 2).max(0);
         put_centered(buf, c, top + 1, "Choose your table", bold(theme::TEXT));
         put_centered(

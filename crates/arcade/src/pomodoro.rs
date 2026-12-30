@@ -6,13 +6,11 @@
 //! game blocks the others too, and two games open at once never count the
 //! same minute twice: every change is a read-modify-write under a lock file.
 
-use crate::config;
+use crate::{storage, tuning};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io;
-#[cfg(test)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
@@ -38,7 +36,7 @@ impl Default for Pomodoro {
         Pomodoro {
             phase: Phase::Play,
             play_elapsed_ms: 0,
-            play_limit_ms: config::play_session_ms(),
+            play_limit_ms: tuning::play_session_ms(),
             break_started_at: 0,
             last_seen: 0,
         }
@@ -57,11 +55,11 @@ impl Pomodoro {
     fn reset_play(&mut self) {
         self.phase = Phase::Play;
         self.play_elapsed_ms = 0;
-        self.play_limit_ms = config::play_session_ms();
+        self.play_limit_ms = tuning::play_session_ms();
     }
 
     fn break_end(&self) -> u64 {
-        self.break_started_at + config::break_ms()
+        self.break_started_at + tuning::break_ms()
     }
 
     /// Called once when the game starts, before the first `tick`.
@@ -75,7 +73,7 @@ impl Pomodoro {
             Phase::Play => {
                 let away = now.saturating_sub(self.last_seen);
                 if self.last_seen != 0
-                    && away >= config::absence_reset_ms()
+                    && away >= tuning::absence_reset_ms()
                     && self.play_elapsed_ms > 0
                 {
                     self.reset_play();
@@ -95,7 +93,7 @@ impl Pomodoro {
         self.last_seen = now;
         match self.phase {
             Phase::Play => {
-                if dt >= config::absence_reset_ms() {
+                if dt >= tuning::absence_reset_ms() {
                     // The computer slept or the game was frozen for a long time.
                     self.reset_play();
                     return Some(PomodoroEvent::FreshSession);
@@ -124,7 +122,7 @@ impl Pomodoro {
     }
 
     pub fn extend(&mut self) {
-        self.play_limit_ms = self.play_elapsed_ms.max(self.play_limit_ms) + config::extra_time_ms();
+        self.play_limit_ms = self.play_elapsed_ms.max(self.play_limit_ms) + tuning::extra_time_ms();
     }
 
     pub fn on_break(&self) -> bool {
@@ -139,7 +137,7 @@ impl Pomodoro {
                 self.play_limit_ms,
             ),
             Phase::Break => {
-                let total = config::break_ms();
+                let total = tuning::break_ms();
                 (now.saturating_sub(self.break_started_at).min(total), total)
             }
         }
@@ -159,22 +157,25 @@ pub struct SharedPomodoro {
 
 impl SharedPomodoro {
     pub fn default_path() -> PathBuf {
-        let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-        base.join("OfflineGames").join("pomodoro.json")
+        storage::data_dir("OfflineGames").join("pomodoro.json")
     }
 
     pub fn new(path: impl Into<PathBuf>) -> SharedPomodoro {
         SharedPomodoro { path: path.into() }
     }
 
-    #[cfg(test)]
     pub fn path(&self) -> &Path {
         &self.path
     }
 
+    /// What the timer says right now, without changing the file.
+    pub fn peek(&self) -> Option<Pomodoro> {
+        storage::peek(&self.path)
+    }
+
     /// Locks the shared file (via `pomodoro.lock` next to it), loads it,
     /// applies `f` and writes the result back atomically. If the file doesn't
-    /// exist yet it starts from `seed`, which migrates a game's old timer.
+    /// exist yet, or is broken, it starts from `seed`: the caller's own copy.
     pub fn update<R>(
         &self,
         seed: &Pomodoro,
@@ -200,11 +201,7 @@ impl SharedPomodoro {
             Err(e) => return Err(e),
         };
         let r = f(&mut p);
-        let tmp = self
-            .path
-            .with_extension(format!("json.{}.tmp", std::process::id()));
-        fs::write(&tmp, serde_json::to_string_pretty(&p)?)?;
-        fs::rename(&tmp, &self.path)?;
+        storage::store(&self.path, &p)?;
         Ok((p, r))
     }
 }
@@ -217,29 +214,29 @@ mod tests {
 
     fn temp_shared(name: &str) -> SharedPomodoro {
         let dir = std::env::temp_dir().join(format!(
-            "monopoly-pomo-{}-{}-{}",
+            "arcade-pomo-{}-{}-{}",
             name,
             std::process::id(),
-            config::now_ms()
+            tuning::now_ms()
         ));
         let _ = fs::remove_dir_all(&dir);
         SharedPomodoro::new(dir.join("pomodoro.json"))
     }
 
     #[test]
-    fn migration_seeds_missing_file_once() {
-        let shared = temp_shared("migrate");
+    fn seeds_a_missing_file_once() {
+        let shared = temp_shared("seed");
         assert!(!shared.path().exists());
-        let legacy = Pomodoro {
+        let own = Pomodoro {
             play_elapsed_ms: 25 * MIN,
             last_seen: 7_000_000,
             ..Default::default()
         };
-        let (p, ()) = shared.update(&legacy, |_| ()).unwrap();
+        let (p, ()) = shared.update(&own, |_| ()).unwrap();
         assert_eq!(p.play_elapsed_ms, 25 * MIN);
         assert!(shared.path().exists());
 
-        // Once the file exists, another game's old timer is ignored.
+        // Once the file exists, another game's own copy is ignored.
         let (p, ()) = shared.update(&Pomodoro::default(), |_| ()).unwrap();
         assert_eq!(p.play_elapsed_ms, 25 * MIN);
         assert_eq!(p.last_seen, 7_000_000);

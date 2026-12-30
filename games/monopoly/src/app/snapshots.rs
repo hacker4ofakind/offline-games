@@ -7,52 +7,16 @@ use crate::game::board::BoardKind;
 use crate::game::cards::DeckKind;
 use crate::game::trade::{Trade, TradeOffer};
 use crate::game::{Auction, Event, PayKind, Payee, Payment, Phase};
-use crate::profile::LevelUp;
 use crate::save::BotSpeed;
 use crate::screens::game::GameScreen;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::{Terminal, backend::TestBackend};
-use std::fmt::Write as _;
-
-fn dump_at(app: &mut App, name: &str, out: &mut String, w: u16, h: u16) {
-    let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
-    term.draw(|f| app.render(f)).unwrap();
-    let buf = term.backend().buffer();
-    writeln!(out, "===== {name} ({w}x{h}) {}", "=".repeat(60)).unwrap();
-    for y in 0..h {
-        let line: String = (0..w).map(|x| buf[(x, y)].symbol().to_string()).collect();
-        writeln!(out, "|{}", line.trim_end()).unwrap();
-    }
-}
+use arcade::LevelUp;
+use arcade::pomodoro::Pomodoro;
+use arcade::testing::{self, dump as dump_at, press as key, run_for, run_until};
+use crossterm::event::{KeyCode, KeyModifiers};
+use std::time::{Duration, Instant};
 
 fn dump(app: &mut App, name: &str, out: &mut String) {
-    dump_at(app, name, out, config::MIN_WIDTH, config::MIN_HEIGHT);
-}
-
-fn run_for(app: &mut App, ms: u64) {
-    let end = Instant::now() + Duration::from_millis(ms);
-    while Instant::now() < end {
-        app.update();
-        std::thread::sleep(Duration::from_millis(8));
-    }
-    app.update();
-}
-
-fn run_until(app: &mut App, max_ms: u64, done: impl Fn(&App) -> bool) -> bool {
-    let end = Instant::now() + Duration::from_millis(max_ms);
-    app.update();
-    while Instant::now() < end {
-        if done(app) {
-            return true;
-        }
-        app.update();
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    done(app)
-}
-
-fn key(app: &mut App, c: KeyCode) {
-    app.key(KeyEvent::new(c, KeyModifiers::NONE));
+    dump_at(app, name, out, (config::MIN_WIDTH, config::MIN_HEIGHT));
 }
 
 fn m(app: &App) -> &Match {
@@ -138,11 +102,10 @@ fn snapshots() {
     save.profile.forced_trade_items = 1;
     save.profile.double_xp_start = Some(wall - 5 * 60_000);
     save.profile.double_xp_until = Some(wall + 15 * 60_000);
-    save.pomodoro.play_elapsed_ms = 23 * 60_000 + 12_000;
-    save.pomodoro.last_seen = wall;
+    let pomodoro = Pomodoro { play_elapsed_ms: 23 * 60_000 + 12_000, last_seen: wall, ..Default::default() };
     save.settings.bot_speed = BotSpeed::Instant;
-    save.settings.muted = true;
-    let mut app = App::with_save(save, false);
+    save.settings.audio.muted = true;
+    let mut app = App::with_save(save, pomodoro);
     run_for(&mut app, 400);
     dump(&mut app, "menu", &mut out);
 
@@ -511,8 +474,8 @@ fn snapshots() {
     run_until(&mut app, 5_000, idle);
 
     // Bigger windows get more room; smaller ones are refused.
-    dump_at(&mut app, "match at 200x60", &mut out, 200, 60);
-    dump_at(&mut app, "window too small", &mut out, 120, 30);
+    dump_at(&mut app, "match at 200x60", &mut out, (200, 60));
+    dump_at(&mut app, "window too small", &mut out, (120, 30));
     app.s.save.settings.board = BoardKind::Mzansi;
     dump(&mut app, "Mzansi board", &mut out);
     app.s.save.settings.board = BoardKind::Uk;
@@ -559,7 +522,7 @@ fn snapshots() {
     app.s.save.settings.bot_speed = BotSpeed::Instant;
 
     // Time runs out at the start of your turn: you finish it first.
-    app.s.save.pomodoro.play_elapsed_ms = app.s.save.pomodoro.play_limit_ms;
+    app.s.pomodoro.play_elapsed_ms = app.s.pomodoro.play_limit_ms;
     run_for(&mut app, 300);
     assert!(app.s.modal.is_none(), "you get to play this turn");
     for _ in 0..200 {
@@ -597,7 +560,7 @@ fn snapshots() {
     key(&mut app, KeyCode::Enter);
     run_for(&mut app, 100);
     assert!(matches!(app.screen, Screen::Menu(_)), "only quit works on break");
-    app.s.save.pomodoro.break_started_at -= config::break_ms();
+    app.s.pomodoro.break_started_at -= config::break_ms();
     run_for(&mut app, 400);
     dump(&mut app, "break over", &mut out);
     assert!(!app.s.on_break());
@@ -674,7 +637,7 @@ fn snapshots() {
     dump(&mut app, "results (loss)", &mut out);
 
     // Go bankrupt and watch the bots finish, then stop watching.
-    app.start_match(Difficulty::Easy, Rules::default());
+    start_match(&mut app, Difficulty::Easy, Rules::default());
     mm(&mut app).rolloff_shown = true;
     assert!(play_until_your_turn(&mut app, 60_000));
     {
@@ -700,6 +663,5 @@ fn snapshots() {
     dump(&mut app, "results after watching", &mut out);
     let _ = LevelUp { level: 1, tokens: 0 };
 
-    let path = std::env::var("SNAPSHOT_OUT").unwrap_or_else(|_| "snapshots.txt".into());
-    std::fs::write(path, out).unwrap();
+    testing::write_snapshots(&out);
 }

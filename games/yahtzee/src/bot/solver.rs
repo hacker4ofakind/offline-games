@@ -78,8 +78,10 @@ impl Strategy {
             return None;
         }
         let ev: Vec<f32> = bytes[MAGIC.len()..]
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .as_chunks()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
             .collect();
         let s = Strategy { ev };
         // Sanity check: a perfect player averages ~245.9 with these rules.

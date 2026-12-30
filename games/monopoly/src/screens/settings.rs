@@ -1,10 +1,10 @@
 //! Global settings: board, bot speed, sound.
 
-use crate::anim::{mix, pulse};
-use crate::app::{Nav, Services, render_status_strip};
+use arcade::anim::{mix, pulse};
+use crate::app::{Nav, Services, render_status_strip, to_menu};
 use crate::game::board::BoardKind;
 use crate::save::BotSpeed;
-use crate::sound::Sfx;
+use crate::sound::sfx;
 use crate::ui::{self, bold, fg, group_color, hints, put, put_centered, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
@@ -32,8 +32,8 @@ impl SettingsScreen {
                 return Nav::Stay;
             }
             KeyCode::Esc | KeyCode::Backspace => {
-                s.play(Sfx::Click);
-                return Nav::menu(s);
+                s.play(sfx::CLICK);
+                return to_menu(s);
             }
             KeyCode::Left | KeyCode::Char('h') => -1,
             KeyCode::Right | KeyCode::Char('l') | KeyCode::Enter | KeyCode::Char(' ') => 1,
@@ -52,28 +52,28 @@ impl SettingsScreen {
             }
             2 => st.grudges = !st.grudges,
             3 => {
-                st.muted = !st.muted;
-                s.sound.muted = st.muted;
+                st.audio.muted = !st.audio.muted;
+                s.sound.audio = st.audio;
             }
             _ => {
-                st.volume = (st.volume + dir as f32 * 0.1).clamp(0.0, 1.0);
-                s.sound.volume = st.volume;
+                st.audio.volume = (st.audio.volume + dir as f32 * 0.1).clamp(0.0, 1.0);
+                s.sound.audio = st.audio;
             }
         }
         s.dirty = true;
-        s.play(Sfx::Click);
+        s.play(sfx::CLICK);
         Nav::Stay
     }
 
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
-        render_status_strip(buf, c, c.y as i32, s, " MONOPOLY  ·  Settings");
+        render_status_strip(buf, c, c.y as i32, s, "Settings");
         let st = &s.save.settings;
         let w = 96u16;
         let top = c.y as i32 + 3 + ((c.height as i32 - 40) / 2).max(0);
         let r = Rect::new(c.x + (c.width - w) / 2, top as u16, w, 25);
         ui::panel(buf, r, theme::PANEL, Some(("SETTINGS", theme::TEXT)), None);
         let x = r.x as i32 + 4;
-        let vol = format!("{}%", (st.volume * 100.0).round());
+        let vol = format!("{}%", (st.audio.volume * 100.0).round());
         let rows: [(&str, String, &str); ROWS] = [
             ("Board", st.board.title().to_string(), "Names and currency only: prices and rules are the same."),
             ("Bot speed", st.bot_speed.name().to_string(), "How fast bots animate. Any key fast-forwards a bot's turn."),
@@ -82,7 +82,7 @@ impl SettingsScreen {
                 if st.grudges { "on".into() } else { "off".into() },
                 "Dodge the bots with tokens or play dirty, and they turn on you.",
             ),
-            ("Sound", if st.muted { "off".into() } else { "on".into() }, "M toggles it outside a match too."),
+            ("Sound", if st.audio.muted { "off".into() } else { "on".into() }, "M toggles it outside a match too."),
             ("Volume", vol, ""),
         ];
         for (i, (label, value, info)) in rows.iter().enumerate() {

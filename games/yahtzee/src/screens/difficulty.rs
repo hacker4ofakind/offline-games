@@ -1,9 +1,9 @@
-use crate::anim::{ease_out_back, mix, progress, pulse};
-use crate::app::{ModalKind, Nav, Screen, Services, render_status_strip};
+use arcade::anim::{ease_out_back, mix, progress, pulse};
+use crate::app::{ModalKind, Nav, Screen, Services, render_status_strip, to_menu};
 use crate::game::{Difficulty, Match};
 use crate::screens::game::GameScreen;
-use crate::sound::Sfx;
-use crate::ui::{self, bold, fg, hints, put, put_centered, theme};
+use crate::sound::sfx;
+use arcade::ui::{self, bold, fg, hints, put, put_centered, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -92,8 +92,8 @@ impl DifficultyScreen {
                 self.moved_at = s.now;
             }
             KeyCode::Esc | KeyCode::Backspace => {
-                s.play(Sfx::Click);
-                return Nav::menu(s);
+                s.play(sfx::CLICK);
+                return to_menu(s);
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
                 let d = Difficulty::ALL[self.selected];
@@ -101,7 +101,7 @@ impl DifficultyScreen {
                     s.open_modal(ModalKind::AbandonGame(d));
                     return Nav::Stay;
                 }
-                s.play(Sfx::Click);
+                s.play(sfx::CLICK);
                 s.save.current_match = Some(Match::new(d));
                 s.persist();
                 return Nav::To(Screen::Game(GameScreen::new(s)));
@@ -113,7 +113,7 @@ impl DifficultyScreen {
 
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
         let t = s.t();
-        render_status_strip(buf, c, c.y as i32, s, " YAHTZEE  ·  New game");
+        render_status_strip(buf, c, c.y as i32, s, "New game");
         put_centered(
             buf,
             c,
@@ -179,8 +179,8 @@ impl DifficultyScreen {
                 &format!("Your record: {}W {}L {}T", st.wins, st.losses, st.ties),
                 fg(theme::DIM),
             );
-            if d == Difficulty::Hard && s.strategy().is_none() {
-                let p = s.solver_progress();
+            if d == Difficulty::Hard && s.extra.strategy().is_none() {
+                let p = s.extra.progress();
                 put(buf, x, y + 15, "Preparing strategy", fg(theme::DIM));
                 ui::bar(buf, x, y + 16, card_w - 4, p, theme::BOT, theme::RED);
             } else if sel {

@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Docs-only changes skip the builds. Anything unclear counts as code.
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null &&
+             ! git diff --name-only "$BASE" HEAD | grep -qvE '(\.md|^docs/.*|^LICENSE)$'; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+        shell: bash
+      - uses: Swatinem/rust-cache@v2
+      # Unit tests, plus the launcher's end-to-end run in a pseudo-terminal.
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --workspace --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-games-${{ matrix.os }}
+          path: |
+            target/release/offline-games
+            target/release/offline-games.exe
+          if-no-files-found: error
+
+  walkthrough:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [offline-games, monopoly, yahtzee]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      # Every screen, driven headlessly in real time.
+      - run: cargo test -p ${{ matrix.package }} --locked snapshots -- --ignored
+        env:
+          SNAPSHOT_OUT: ${{ github.workspace }}/snapshots.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ matrix.package }}
+          path: snapshots.txt
+
+  bot-strength:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [monopoly, yahtzee]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release -p ${{ matrix.package }} --locked -- --ignored --nocapture --skip snapshots
+
+  # The one required check: passes on docs-only changes, fails if anything
+  # that should have run didn't succeed.
+  ci:
+    needs: [changes, lint, test, walkthrough]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CODE: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "code=$CODE results=$RESULTS"
+          if [ "$CODE" = "true" ]; then
+            [ "$RESULTS" = "success success success success" ]
+          else
+            [ "$CODE" = "false" ] && [ "${RESULTS%% *}" = "success" ]
+          fi

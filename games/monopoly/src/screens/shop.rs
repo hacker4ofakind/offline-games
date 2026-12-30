@@ -1,8 +1,8 @@
-use crate::anim::{self, ease_out_back, mix, progress, pulse};
-use crate::app::{ModalKind, Nav, Services, render_status_strip};
+use arcade::anim::{self, ease_out_back, mix, progress, pulse};
+use crate::app::{ModalKind, Nav, Services, render_status_strip, to_menu};
 use crate::config::SKINS;
 use crate::profile::ShopItem;
-use crate::sound::Sfx;
+use crate::sound::sfx;
 use crate::ui::board::piece;
 use crate::ui::{self, bigtext, bold, fg, hints, put, put_centered, put_right, theme};
 use crossterm::event::{KeyCode, KeyEvent};
@@ -39,7 +39,7 @@ impl ShopScreen {
         }
         // Breaks lock the shop (the app moves to the menu when one starts).
         if s.on_break() {
-            return Nav::menu(s);
+            return to_menu(s);
         }
         Nav::Stay
     }
@@ -65,8 +65,8 @@ impl ShopScreen {
                 self.moved_at = s.now;
             }
             KeyCode::Esc | KeyCode::Backspace => {
-                s.play(Sfx::Click);
-                return Nav::menu(s);
+                s.play(sfx::CLICK);
+                return to_menu(s);
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
                 let p = &mut s.save.profile;
@@ -74,7 +74,7 @@ impl ShopScreen {
                     ShopItem::ITEMS[*r]
                 } else if *r == 0 {
                     p.skin = None;
-                    s.play(Sfx::Click);
+                    s.play(sfx::CLICK);
                     s.toast("Equipped the classic piece.", theme::PLAYER);
                     s.dirty = true;
                     return Nav::Stay;
@@ -82,7 +82,7 @@ impl ShopScreen {
                     let i = *r - 1;
                     if p.owns_skin(i) {
                         p.skin = Some(i);
-                        s.play(Sfx::Click);
+                        s.play(sfx::CLICK);
                         s.toast(format!("Equipped {} {}.", SKINS[i].0, SKINS[i].1), theme::PLAYER);
                         s.dirty = true;
                         return Nav::Stay;
@@ -104,7 +104,7 @@ impl ShopScreen {
         let t = s.t();
         let now = s.now;
         let p = &s.save.profile;
-        render_status_strip(buf, c, c.y as i32, s, " MONOPOLY  ·  Shop");
+        render_status_strip(buf, c, c.y as i32, s, "Shop");
         let top = c.y as i32 + 2 + ((c.height as i32 - 44) / 2).max(0);
 
         // Big token balance.
@@ -114,7 +114,7 @@ impl ShopScreen {
         bigtext::draw(buf, x, top, &bal, |col, row| {
             mix(theme::GOLD, anim::hsv(0.12, 0.3, 1.0), 0.5 + 0.5 * ((t * 2.5 - col as f32 * 0.3 + row as f32 * 0.2).sin()))
         });
-        put_centered(buf, c, top + 6, "tokens  ·  earned by levelling up  ·  separate from Yahtzee's", fg(theme::GOLD));
+        put_centered(buf, c, top + 6, "tokens  ·  earned by levelling up  ·  each game has its own", fg(theme::GOLD));
 
         let total_w = 150i32.min(c.width as i32 - 4);
         let left_w = total_w * 58 / 100;

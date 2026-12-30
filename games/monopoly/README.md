@@ -1,21 +1,15 @@
 # Terminal Monopoly
 
-A fully offline Monopoly for the terminal, written in Rust with ratatui and
-crossterm. You play against three bots (Easy, Medium and Hard types), earn XP
-and tokens, and a pomodoro timer shared with Terminal Yahtzee keeps sessions
-short.
-
-## Build & run
+You play against three bots (Easy, Medium and Hard types), earn XP and tokens,
+and trade, bid and haggle your way to being the last one standing. Part of
+[Offline Games](../../README.md); to run it without the launcher:
 
 ```
-cargo build --release
-target\release\monopoly.exe
+cargo run --release -p monopoly
 ```
 
-The exe is self-contained (sounds are embedded at build time), so you can copy
-it anywhere. It needs a terminal window of at least **160 x 45** characters;
-smaller windows get an "enlarge the window" screen, and bigger ones give the
-board more room.
+It needs a terminal window of at least **160 x 45** characters; bigger ones give
+the board more room.
 
 ## The match
 
@@ -162,7 +156,7 @@ At most one per turn, for one of two things:
 If you spend your last token, then during your next turn only you may wait 5
 minutes (`W`) for one, once per match. The wait blocks everything, bots
 included, and its start time is saved, so closing the game doesn't skip it.
-Bots never use tokens. Monopoly's tokens are separate from Yahtzee's.
+Bots never use tokens. Each game has its own tokens.
 
 ## Paid advice
 
@@ -238,23 +232,17 @@ thinks in the event log now and then:
 The personalities and the numbers behind them live in `src/config.rs`.
 
 In 240 three-bot test games, with the personalities rotated around the types,
-Hard won 172, Medium 53 and Easy 15 (see Tests).
+Hard won 172, Medium 53 and Easy 15.
 
 Bot speed (Settings, or the pause menu) is Normal, Fast or Instant; any key
 fast-forwards the current bot's turn.
 
-## Pomodoro (shared with Yahtzee)
+## When play time runs out
 
-40 minutes of play, then a 20-minute break during which only Quit works (no
-shop, no stats, nothing). The timer lives in
-`%LOCALAPPDATA%\OfflineGames\pomodoro.json`, shared with Terminal Yahtzee, and
-every tick is a locked read-modify-write with an atomic rename, so a break in
-one game blocks the other and two open games never count a minute twice. When
-time runs out mid-match you finish your turn (or, on a bot's turn, the bots
-play on until your next turn starts); then the "+10 minutes" offer appears if
-you own one, otherwise the match is saved and the break begins. Reopening the
-game mid-break still makes you wait. Quit early and come back 15 or more
-minutes later, and a fresh session starts.
+The 40-minute play session and 20-minute break are shared by all the games. In
+the middle of a match you finish your turn (or, on a bot's turn, the bots play
+on until your next turn starts); then the "+10 minutes" offer appears if you own
+one, otherwise the match is saved and the break begins.
 
 ## Keys
 
@@ -262,7 +250,7 @@ minutes later, and a fresh session starts.
 `M`, auto-raise `A`) · `T` trade · `E` roll again · `S` skip a payment · `W` wait
 for a token · `Y` / `N` buy or answer offers · `PgUp` / `PgDn` scroll the log ·
 `Esc` pause (Save & exit, bot speed, sound) · `M` sound on/off in the menus.
-Ctrl+C does nothing: to quit, Save & exit to the main menu, then Quit.
+Ctrl+C does nothing: to leave, Save & exit to the main menu, then its last entry.
 
 ## Files
 
@@ -271,19 +259,3 @@ level and XP, the unfinished match (board, cash, buildings, cards and deck
 order, Free Parking pot, whose turn it is, bot peaks, the token wait), shop
 items and skins, stats and settings. The match is saved after every one of your
 moves and at every turn boundary, so reopening never starts from scratch.
-
-## Sounds
-
-See [`assets/sounds/README.md`](assets/sounds/README.md).
-
-## Tests
-
-```
-cargo test                                         # rules, timers, profile/XP, saves
-cargo test --release -- --ignored --nocapture --skip snapshots
-                                                   # Markov table + Hard > Medium > Easy
-SNAPSHOT_OUT=snap.txt cargo test snapshots -- --ignored
-                                                   # headless walkthrough of every screen
-```
-
-Debug builds only: `MONOPOLY_FAST_TIMERS=1` makes every timer 60x faster.

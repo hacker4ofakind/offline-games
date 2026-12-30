@@ -1,5 +1,5 @@
-use crate::app::{Nav, Services, render_status_strip};
-use crate::sound::Sfx;
+use crate::app::{Nav, Services, render_status_strip, to_menu};
+use crate::sound::sfx;
 use crate::ui::{self, bold, fg, hints, put, theme};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
@@ -94,8 +94,8 @@ const TEXT: &[&str] = &[
     "Head Start: +300 cash in your next match (25) · Forced Trade: once per match a bot must take",
     "your offer if you get at most 1.5x the face value you give (150) · Piece skins.",
     "",
-    "# Play sessions (shared with Yahtzee)",
-    "40 minutes of play, then a 20-minute break where only Quit works, in both games. When time",
+    "# Play sessions (shared by every game)",
+    "40 minutes of play, then a 20-minute break in every game, where you can only leave. When time",
     "runs out mid-match you finish your turn (or the bots play on until your next one starts),",
     "then the match is saved. Away 15 minutes or more and a fresh session starts.",
     "",
@@ -128,7 +128,7 @@ const TEXT: &[&str] = &[
     "SPACE roll / move / end turn · P properties · T trade · E roll again · S skip a payment",
     "H advisor · O landing odds · Y / N buy or answer offers · B build · M mortgage · A auto-raise · PgUp/PgDn scroll the log",
     "Any key fast-forwards a bot's turn · Esc pause (Save & exit, bot speed, sound)",
-    "Ctrl+C does nothing. To quit: Esc > Save & exit, then Quit in the main menu.",
+    "Ctrl+C does nothing. To quit: Esc > Save & exit, then the last entry of the main menu.",
 ];
 
 impl HelpScreen {
@@ -148,8 +148,8 @@ impl HelpScreen {
             KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(20),
             KeyCode::PageDown | KeyCode::Char(' ') => self.scroll = (self.scroll + 20).min(max),
             KeyCode::Esc | KeyCode::Enter | KeyCode::Backspace => {
-                s.play(Sfx::Click);
-                return Nav::menu(s);
+                s.play(sfx::CLICK);
+                return to_menu(s);
             }
             _ => {}
         }
@@ -157,7 +157,7 @@ impl HelpScreen {
     }
 
     pub fn render(&self, buf: &mut Buffer, c: Rect, s: &Services) {
-        render_status_strip(buf, c, c.y as i32, s, " MONOPOLY  ·  How to play");
+        render_status_strip(buf, c, c.y as i32, s, "How to play");
         let w = 100u16.min(c.width - 4);
         let vis = Self::visible(c);
         let scroll = self.scroll.min(TEXT.len().saturating_sub(vis));

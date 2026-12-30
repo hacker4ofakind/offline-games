@@ -3,7 +3,7 @@
 //! across a completed set, houses popping in).
 
 use super::{bigtext, bold, clip, contrast, fg, group_color, put, set_bg, theme};
-use crate::anim::{ease_out_back, mix, pulse};
+use arcade::anim::{ease_out_back, mix, pulse};
 use crate::config::SKINS;
 use crate::game::board::{self, BoardKind, Group, Kind, JAIL};
 use crate::game::{HUMAN, View};

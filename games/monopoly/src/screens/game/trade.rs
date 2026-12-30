@@ -10,7 +10,7 @@ use crate::game::{Action, Game, HUMAN};
 use crate::match_state::Match;
 use crate::ui::board::{piece, seat_name};
 use crate::ui::{self, bold, clip, fg, group_color, hints, put, put_right, theme};
-use crate::anim::{mix, pulse};
+use arcade::anim::{mix, pulse};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;

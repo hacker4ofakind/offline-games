@@ -4,43 +4,15 @@
 
 use super::*;
 use crate::game::{Difficulty, Match, Side};
-use crate::profile::LevelUp;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::{Terminal, backend::TestBackend};
-use std::fmt::Write as _;
+use arcade::LevelUp;
+use arcade::pomodoro::Pomodoro;
+use arcade::testing::{self, press as key, run_for, run_until};
+use crossterm::event::{KeyCode, KeyModifiers};
+
+const SIZE: (u16, u16) = <Yahtzee as arcade::Game>::INFO.min_size;
 
 fn dump(app: &mut App, name: &str, out: &mut String) {
-    let mut term = Terminal::new(TestBackend::new(CANVAS_W, CANVAS_H)).unwrap();
-    term.draw(|f| app.render(f)).unwrap();
-    let buf = term.backend().buffer();
-    writeln!(out, "===== {name} {}", "=".repeat(80)).unwrap();
-    for y in 0..CANVAS_H {
-        let line: String = (0..CANVAS_W)
-            .map(|x| buf[(x, y)].symbol().to_string())
-            .collect();
-        writeln!(out, "|{}", line.trim_end()).unwrap();
-    }
-}
-
-fn run_for(app: &mut App, ms: u64) {
-    let end = Instant::now() + Duration::from_millis(ms);
-    while Instant::now() < end {
-        app.update();
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    app.update();
-}
-
-fn run_until(app: &mut App, max_ms: u64, done: impl Fn(&App) -> bool) {
-    let end = Instant::now() + Duration::from_millis(max_ms);
-    while Instant::now() < end && !done(app) {
-        app.update();
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-fn key(app: &mut App, c: KeyCode) {
-    app.key(KeyEvent::new(c, KeyModifiers::NONE));
+    testing::dump(app, name, out, SIZE);
 }
 
 fn m(app: &App) -> &Match {
@@ -59,11 +31,10 @@ fn snapshots() {
     save.profile.extra_time_items = 1;
     save.profile.double_xp_start = Some(wall - 5 * 60_000);
     save.profile.double_xp_until = Some(wall + 15 * 60_000);
-    save.pomodoro.play_elapsed_ms = 23 * 60_000 + 12_000;
-    save.pomodoro.last_seen = wall;
+    let pomodoro = Pomodoro { play_elapsed_ms: 23 * 60_000 + 12_000, last_seen: wall, ..Default::default() };
     save.settings.fast_bot = true;
-    save.settings.muted = true;
-    let mut app = App::with_save(save, false);
+    save.settings.audio.muted = true;
+    let mut app = App::with_save(save, pomodoro);
     run_for(&mut app, 400);
     dump(&mut app, "menu", &mut out);
 
@@ -71,7 +42,7 @@ fn snapshots() {
     app.key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
     assert!(!app.quit);
 
-    app.start_match(Difficulty::Hard);
+    start_match(&mut app, Difficulty::Hard);
     run_for(&mut app, 400);
     dump(&mut app, "game start", &mut out);
 
@@ -139,7 +110,7 @@ fn snapshots() {
     dump(&mut app, "wait finished", &mut out);
 
     // Play time runs out between turns: extension offered, declined -> break.
-    app.s.save.pomodoro.play_elapsed_ms = app.s.save.pomodoro.play_limit_ms;
+    app.s.pomodoro.play_elapsed_ms = app.s.pomodoro.play_limit_ms;
     run_for(&mut app, 300);
     dump(&mut app, "extend session modal", &mut out);
     key(&mut app, KeyCode::Char('n'));
@@ -156,7 +127,7 @@ fn snapshots() {
         matches!(app.screen, Screen::Menu(_)),
         "only quit works on break"
     );
-    app.s.save.pomodoro.break_started_at -= config::break_ms();
+    app.s.pomodoro.break_started_at -= config::break_ms();
     run_for(&mut app, 400);
     dump(&mut app, "break over", &mut out);
     assert!(!app.s.on_break());
@@ -234,6 +205,5 @@ fn snapshots() {
     run_for(&mut app, 2_000);
     dump(&mut app, "win results end", &mut out);
 
-    let path = std::env::var("SNAPSHOT_OUT").unwrap_or_else(|_| "snapshots.txt".into());
-    std::fs::write(path, out).unwrap();
+    testing::write_snapshots(&out);
 }

@@ -694,12 +694,12 @@ impl GameScreen {
             }
             // Summary.
             let sets = m.game.monopolies().iter().filter(|&&(g, o)| o == seat && g.is_street()).count();
-            let (houses, hotels) =
-                self.view
-                    .props
-                    .iter()
-                    .filter(|p| p.owner == Some(seat))
-                    .fold((0, 0), |(h, t), p| if p.houses == 5 { (h, t + 1) } else { (h + p.houses as u32, t) });
+            let (houses, hotels) = self
+                .view
+                .props
+                .iter()
+                .filter(|p| p.owner == Some(seat))
+                .fold((0, 0), |(h, t), p| if p.houses == 5 { (h, t + 1) } else { (h + p.houses as u32, t) });
             let mortgaged = self.view.props.iter().filter(|p| p.owner == Some(seat) && p.mortgaged).count();
             let summary = if pl.bankrupt {
                 "out of the game".to_string()

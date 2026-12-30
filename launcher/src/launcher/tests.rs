@@ -159,10 +159,13 @@ fn snapshots() {
     let mut out = String::new();
     let mut l = launcher(crate::games::GAMES, playing(23), "");
     // Real art and a made-up save: nothing here may read the player's files.
-    let lines = ["Saved: Hard, round 12", "7 won  ·  9 of 32 badges"].map(String::from).to_vec();
-    for s in &mut l.status {
-        s.progress = Progress { level: 6, xp: 700, tokens: 42, ..Default::default() };
-        s.lines = lines.clone();
+    let lines = [
+        ["Saved: Hard, round 12", "7 won  ·  9 of 32 badges"],
+        ["Saved: vs Hard bot, round 8 of 13", "21 won  ·  6 Yahtzees rolled"],
+    ];
+    for (i, s) in l.status.iter_mut().enumerate() {
+        s.progress = Progress { level: 6 - i as u32, xp: 700, tokens: 42, ..Default::default() };
+        s.lines = lines[i % lines.len()].map(String::from).to_vec();
     }
     run_for(&mut l, 900);
     dump(&mut l, "launcher", &mut out, MIN_SIZE);

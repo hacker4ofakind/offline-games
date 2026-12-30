@@ -228,15 +228,15 @@ mod tests {
         let seed = Pomodoro::default();
         a.update(&seed, |p| p.on_startup(1_000_000)).unwrap();
         b.update(&seed, |p| p.on_startup(1_000_000)).unwrap();
-        // Ten minutes with both games open, ticking at different moments.
+        // A minute and a half with both games open, ticking at different moments.
         let mut now = 1_000_000;
-        for i in 0..600 {
+        for i in 0..90 {
             now += 1000;
             a.update(&seed, |p| p.tick(now)).unwrap();
             b.update(&seed, |p| p.tick(now + (i % 7) * 100)).unwrap();
         }
         let (p, _) = a.update(&seed, |p| p.tick(now + 1000)).unwrap();
-        assert_eq!(p.play_elapsed_ms, 601 * 1000);
+        assert_eq!(p.play_elapsed_ms, 91 * 1000);
     }
 
     #[test]

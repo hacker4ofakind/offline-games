@@ -140,8 +140,9 @@ impl DifficultyScreen {
             put(buf, x, y + 11, xp_rule(d), fg(theme::GOLD));
             let st = &s.save.profile.stats.by_difficulty[i];
             put(buf, x, y + 13, &format!("Your record: {}W {}L {}T", st.wins, st.losses, st.ties), fg(theme::DIM));
-            if d == Difficulty::Hard && s.extra.strategy().is_none() {
-                let p = s.extra.progress();
+            let brain = s.extra.brain(Default::default());
+            if d == Difficulty::Hard && brain.strategy().is_none() {
+                let p = brain.progress();
                 put(buf, x, y + 15, "Preparing strategy", fg(theme::DIM));
                 ui::bar(buf, x, y + 16, card_w - 4, p, theme::BOT, theme::RED);
             } else if sel {

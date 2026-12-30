@@ -17,7 +17,10 @@ games/<name>/
                      then `arcade::progression!(Profile, Stats);`
   src/save.rs        SaveData, impl arcade::Save
   src/sound.rs       its Sfx constants next to arcade::sfx
-  src/screens/       menu, setup, game, results, shop, stats, help, ...
+  src/badges.rs      the Badge enum, impl arcade::badges::Badge, and when each is earned
+  src/daily.rs       the twists, new_match(day, attempt), and the result (impl arcade::daily::Outcome)
+  src/recap.rs       notes taken during the match, and its lines for the results screen
+  src/screens/       menu, setup, game, results, shop, stats, badges, daily, settings, help
   src/app/snapshots.rs   the walkthrough
 ```
 
@@ -35,6 +38,13 @@ Start from Yahtzee's versions of these: they're the shortest complete set. Then 
 Don't write these again: frame loop, Ctrl+C handling, screen wipe, window-too-small screen, yes/no dialogs (`Question`),
 toasts, autosave, atomic saves, sound thread, the M key, pomodoro and its +10 minutes offer, XP and level-ups, tokens,
 Double XP, the menu list, status strip, session panels, break clock, level bar, dice, big text, and headless testing.
+
+- **Badges** (`arcade::badges`, `ui::badges`): keeping, paying once, toasts, career tiers, the emblem and the Badges
+  screen. Implement `Badge` for your enum and `Collector` for your profile.
+- **Daily challenge** (`arcade::daily`, `ui::daily`): attempts, streak, payout, rollover at midnight, the separate save
+  slot and the Daily screen. Implement `Outcome` for your result and `DailySave` for your save.
+- **Random numbers** (`arcade::rng`): the saved generator for the engine and the daily's dice.
+
 If a second game needs something only one game has, move it to `arcade` in the same change.
 
 Your `Game` decides: `first_screen` (return straight to a running 5-minute wait), `can_end_session` (turn boundaries
@@ -44,7 +54,7 @@ only), `close_for_break`, and `on_leave` or `on_frame` for things like the daily
 
 - **Pure state.** No UI, no clock, no threads. It always rests at a decision: who must act, and which actions are legal.
   `apply(who, action)` does one decision and everything automatic after it.
-- **Its own serialisable random generator**, saved with the match, so reloading can't reroll. Save before the dice land.
+- **A serialisable random generator** (`arcade::rng::Rng`), saved with the match, so reloading can't reroll. Save before the dice land.
 - **Events.** For anything with animations, record `(Event, View)` pairs, the view being the board right after the event.
   The engine runs ahead at once; the screen plays the events back from their views and always shows a consistent moment.
   Recaps, badges and grudges read the same events.

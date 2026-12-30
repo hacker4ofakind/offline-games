@@ -1,7 +1,9 @@
 //! Drawing primitives on top of ratatui's `Buffer`. Screens draw directly
 //! into cells with these, which keeps pixel-exact control for animations.
 
+pub mod badges;
 pub mod bigtext;
+pub mod daily;
 pub mod dice;
 pub mod menu;
 pub mod session;

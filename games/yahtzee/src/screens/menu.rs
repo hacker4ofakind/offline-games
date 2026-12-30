@@ -1,13 +1,16 @@
 use crate::app::{Nav, Screen, Services, render_status_strip};
+use crate::daily::Twist;
 use crate::game::ROUNDS;
 use crate::screens::{
-    difficulty::DifficultyScreen, game::GameScreen, help::HelpScreen, shop::ShopScreen, stats::StatsScreen,
+    badges::BadgesScreen, daily::DailyScreen, difficulty::DifficultyScreen, game::GameScreen, help::HelpScreen,
+    settings::SettingsScreen, shop::ShopScreen, stats::StatsScreen,
 };
 use arcade::anim::{self, elapsed_ms, mix, pulse};
 use arcade::app::break_hint;
+use arcade::badges::Collector;
 use arcade::ui::dice::{DIE_W, DieLook, draw_die, draw_shrunk};
 use arcade::ui::menu::MenuList;
-use arcade::ui::{bigtext, fg, hints, put_centered, session, theme};
+use arcade::ui::{bigtext, hints, session, theme};
 use crossterm::event::KeyEvent;
 use rand::RngExt;
 use ratatui::buffer::Buffer;
@@ -19,8 +22,11 @@ use std::time::{Duration, Instant};
 enum Item {
     Continue,
     NewGame,
+    Daily,
     Shop,
     Stats,
+    Badges,
+    Settings,
     Help,
     Quit,
 }
@@ -44,7 +50,16 @@ fn items(s: &Services) -> Vec<Item> {
     if s.save.current_match.is_some() {
         v.push(Item::Continue);
     }
-    v.extend([Item::NewGame, Item::Shop, Item::Stats, Item::Help, Item::Quit]);
+    v.extend([
+        Item::NewGame,
+        Item::Daily,
+        Item::Shop,
+        Item::Stats,
+        Item::Badges,
+        Item::Settings,
+        Item::Help,
+        Item::Quit,
+    ]);
     v
 }
 
@@ -95,6 +110,9 @@ impl MenuScreen {
             Item::NewGame => Screen::Difficulty(DifficultyScreen::new(s)),
             Item::Shop => Screen::Shop(ShopScreen::new(s)),
             Item::Stats => Screen::Stats(StatsScreen::new(s)),
+            Item::Daily => Screen::Daily(DailyScreen::new(s)),
+            Item::Badges => Screen::Badges(BadgesScreen::new(s)),
+            Item::Settings => Screen::Settings(SettingsScreen::new(s)),
             Item::Help => Screen::Help(HelpScreen::new(s)),
             Item::Quit => return Nav::Quit,
         })
@@ -124,11 +142,9 @@ impl MenuScreen {
             let glint = (1.0 - ((col as f32 - sweep).abs() / 4.0)).max(0.0);
             mix(mix(base, Color::Rgb(255, 255, 240), glint * 0.8), theme::HEADER_BG, fade)
         });
-        let sub = if on_break { "~ break time ~" } else { "five dice  ·  three rolls  ·  thirteen rounds" };
-        put_centered(buf, c, y0 + 8, sub, fg(if on_break { theme::CALM } else { theme::DIM }));
 
         if on_break {
-            session::break_clock(buf, c, y0 + 10, &s.pomodoro, s.wall, t);
+            session::break_clock(buf, c, y0 + 8, &s.pomodoro, s.wall, t);
         } else {
             let gap = 3;
             let total = 5 * DIE_W + 4 * gap;
@@ -137,10 +153,10 @@ impl MenuScreen {
                 let x = dx + i as i32 * (DIE_W + gap);
                 let tumbling = s.now < d.tumble_end;
                 let bob =
-                    if tumbling && (elapsed_ms(s.start, s.now) / 70 + i as u64).is_multiple_of(2) { -1 } else { 0 };
+                    if tumbling && (elapsed_ms(s.start, s.now) / 70 + i as u64).is_multiple_of(2) { 1 } else { 0 };
                 if let Some(p) = closing {
                     let stage = (p * 5.0) as u8 + 1;
-                    draw_shrunk(buf, x, y0 + 10, d.shown, stage, theme::DIE);
+                    draw_shrunk(buf, x, y0 + 8, d.shown, stage, theme::DIE);
                     continue;
                 }
                 let all_same = self.dice.iter().all(|o| o.face == d.face) && !tumbling;
@@ -149,11 +165,11 @@ impl MenuScreen {
                 look.border =
                     if all_same { anim::rainbow(t * 0.8 + i as f32 * 0.2) } else { mix(theme::DIE, theme::DIM, 0.35) };
                 look.pip = mix(theme::DIE, theme::DIM, 0.2);
-                draw_die(buf, x, y0 + 10 + bob, look);
+                draw_die(buf, x, y0 + 8 + bob, look);
             }
         }
 
-        session::level_line(buf, c, y0 + 16, &s.save.profile);
+        session::level_line(buf, c, y0 + 14, &s.save.profile);
 
         let labels: Vec<String> = items(s)
             .into_iter()
@@ -165,11 +181,17 @@ impl MenuScreen {
                 Item::NewGame => "New game".into(),
                 Item::Shop => "Shop".into(),
                 Item::Stats => "Stats".into(),
+                Item::Daily => {
+                    let twist = Twist::of(arcade::daily::today()).name();
+                    format!("Daily challenge  ({twist} · {})", s.save.profile.daily.status())
+                }
+                Item::Badges => s.save.profile.badges_label(),
+                Item::Settings => "Settings".into(),
                 Item::Help => "How to play".into(),
                 Item::Quit => s.quit_label.into(),
             })
             .collect();
-        self.list.render(buf, c, y0 + 18 + (6 - labels.len() as i32), 44, &labels, s);
+        self.list.render(buf, c, y0 + 16 + (9 - labels.len() as i32), 52, &labels, s);
 
         session::panels(buf, c, y0 + 25, &s.pomodoro, Some(&s.save.profile), s.wall, t);
         if on_break {

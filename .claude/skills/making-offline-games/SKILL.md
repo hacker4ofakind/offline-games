@@ -17,11 +17,11 @@ Read the code before designing. Run the walkthrough of the closest game and look
 |---|---|---|
 | Copy it for | A small game: one opponent, one board, everything in `screens/game.rs` | Anything with several bots, long turns, negotiation or a big board |
 | Hard bot | Solves the game exactly, cached on disk | Probability table, plus Monte Carlo playouts on a worker thread |
-| Has | Levels, tokens, shop, stats, tense last-turn play | All of that, plus everything in the next list |
+| Both have | Levels, tokens, shop, stats, settings, badges, a daily challenge, a match recap | The same |
+| Only here | A recap that names your costliest choice; dailies that change the rules, with Hard solving each twist | Bot personalities with remarks in a log, grudges, paid advice, house rules, cosmetic skins |
 
-**Yahtzee is polished but unfinished.** Monopoly later gained badges, a daily challenge, a match recap, bot personalities
-with remarks in a log, a Settings screen, cosmetic skins and paid advice. A new game should launch with the ones that fit
-it. Never read their absence from Yahtzee as a decision.
+A new game should launch with everything in "Both have", and with what fits it from the last row. Yahtzee has no
+personalities, advice or skins because nobody has added them, not because a small game shouldn't.
 
 ## Work in this order
 

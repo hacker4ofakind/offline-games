@@ -77,6 +77,7 @@ impl StatsScreen {
             ("Double XP bought", st.double_xp_bought.to_string()),
             ("+10 min bought / used", format!("{} / {}", st.extra_time_bought, st.extra_time_used)),
             ("5-minute waits taken", st.waits_taken.to_string()),
+            ("Dailies completed / won", format!("{} / {}", st.daily_completed, st.daily_won)),
         ];
         for (i, (k, v)) in left.iter().enumerate() {
             put(buf, x, y + i as i32 * 2, k, fg(theme::DIM));

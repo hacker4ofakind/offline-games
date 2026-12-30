@@ -19,6 +19,24 @@ fn m(app: &App) -> &Match {
     app.s.save.current_match.as_ref().unwrap()
 }
 
+/// The longest line of each kind.
+fn recap() -> Vec<(String, String)> {
+    use crate::recap::{Recap, TurnNote};
+    use crate::scoring::Category::*;
+    let turn = |round, cat, points, gain, cost, better| TurnNote { round, cat, points, gain, cost, better };
+    Recap {
+        turns: vec![
+            turn(10, SmallStraight, 30, -2.0, 16.4, Some(BigStraight)),
+            turn(12, SmallStraight, 30, 14.0, 0.0, None),
+        ],
+        gaps: vec![(10, -4), (11, -20), (12, 10), (13, 39)],
+        extra_rolls: 3,
+        extra_gain: 17.2,
+        ..Default::default()
+    }
+    .lines()
+}
+
 #[test]
 #[ignore]
 fn snapshots() {
@@ -32,7 +50,7 @@ fn snapshots() {
     save.profile.double_xp_start = Some(wall - 5 * 60_000);
     save.profile.double_xp_until = Some(wall + 15 * 60_000);
     let pomodoro = Pomodoro { play_elapsed_ms: 23 * 60_000 + 12_000, last_seen: wall, ..Default::default() };
-    save.settings.fast_bot = true;
+    save.settings.set_bot_speed(crate::save::BotSpeed::Fast);
     save.settings.audio.muted = true;
     let mut app = App::with_save(save, pomodoro);
     run_for(&mut app, 400);
@@ -191,6 +209,9 @@ fn snapshots() {
         start_level: 1,
         start_xp: 60,
         level_ups: vec![LevelUp { level: 2, tokens: 9 }],
+        recap: recap(),
+        badges: vec![Badge::Elite, Badge::Natural, Badge::Landslide, Badge::HotHand2],
+        daily: None,
     };
     app.go(Screen::Results(ResultsScreen::new(reward, &app.s)));
     run_for(&mut app, 4_300);
@@ -198,5 +219,109 @@ fn snapshots() {
     run_for(&mut app, 2_000);
     dump(&mut app, "win results end", &mut out);
 
+    badges_and_settings(&mut app, &mut out);
+    daily_challenge(&mut app, &mut out);
     testing::write_snapshots(&out);
+}
+
+fn badges_and_settings(app: &mut App, out: &mut String) {
+    let p = &mut app.s.save.profile;
+    for e in &mut p.badges {
+        e.seen = true;
+    }
+    for b in [Badge::Contender, Badge::Elite, Badge::Club, Badge::Overflow, Badge::Purist, Badge::Veteran1] {
+        p.award(b, 0);
+    }
+    p.stats.by_difficulty[2].wins = 31;
+    p.stats.yahtzees = 3;
+    app.go(Screen::Menu(MenuScreen::new(&app.s)));
+    run_for(app, 300);
+    dump(app, "menu with new badges", out);
+    app.go(Screen::Badges(BadgesScreen::new(&app.s)));
+    run_for(app, 500);
+    dump(app, "badges: new ones shining", out);
+    key(app, KeyCode::Down);
+    run_for(app, 1_000);
+    dump(app, "badges: a locked feat", out);
+    key(app, KeyCode::Down);
+    key(app, KeyCode::Down);
+    dump(app, "badges: a career tier", out);
+    key(app, KeyCode::Esc);
+    assert!(app.s.save.profile.badges.iter().all(|e| e.seen));
+
+    app.go(Screen::Settings(SettingsScreen::new(&app.s)));
+    run_for(app, 300);
+    key(app, KeyCode::Right);
+    assert_eq!(app.s.save.settings.bot_speed(), crate::save::BotSpeed::Slow);
+    dump(app, "settings", out);
+    key(app, KeyCode::Left);
+    key(app, KeyCode::Esc);
+    assert!(matches!(app.screen, Screen::Menu(_)));
+}
+
+fn daily_challenge(app: &mut App, out: &mut String) {
+    let regular = Match::new(Difficulty::Medium);
+    app.s.save.current_match = Some(regular);
+    app.go(Screen::Daily(DailyScreen::new(&app.s)));
+    run_for(app, 300);
+    dump(app, "daily (new)", out);
+    key(app, KeyCode::Enter);
+    run_for(app, 300);
+    assert!(m(app).daily.is_some() && app.s.save.playing_daily);
+    key(app, KeyCode::Char('t'));
+    dump(app, "daily: no tokens", out);
+
+    // Each twist on the table. 2 November 2026 was a Monday.
+    let monday = 739_922;
+    for day in monday..monday + 7 {
+        let twist = Twist::of(day);
+        app.s.save.current_match = Some(crate::daily::new_match(day, 1));
+        app.go(Screen::Game(GameScreen::new(&app.s)));
+        key(app, KeyCode::Char(' '));
+        run_for(app, 1_300);
+        key(app, KeyCode::Right);
+        dump(app, &format!("daily twist: {}", twist.name()), out);
+    }
+    assert_eq!(Twist::of(monday), Twist::BonusRush);
+
+    // The end of an attempt, and back to the daily to retry or complete.
+    let today = app.s.save.profile.daily.day;
+    let mut last = crate::daily::new_match(today, 1);
+    last.rules = Default::default();
+    for side in 0..2 {
+        for c in 0..13 {
+            last.cards[side].scores[c] = Some([3, 6, 9, 12, 15, 18, 20, 0, 25, 30, 0, 0, 20 + 5 * side as u32][c]);
+        }
+    }
+    last.round = 13;
+    last.cards[0].scores[12] = None;
+    last.cards[1].scores[12] = None;
+    app.s.save.current_match = Some(last);
+    app.go(Screen::Game(GameScreen::new(&app.s)));
+    key(app, KeyCode::Char(' '));
+    run_for(app, 1_300);
+    while !m(app).is_open(Side::Player, crate::scoring::Category::Any) {
+        run_for(app, 10);
+    }
+    key(app, KeyCode::Enter);
+    assert!(run_until(app, 30_000, |a| matches!(a.screen, Screen::Results(_))));
+    run_for(app, 4_500);
+    dump(app, "results (daily)", out);
+    assert_eq!(m(app).difficulty, Difficulty::Medium, "the regular match is back");
+    key(app, KeyCode::Enter);
+    run_for(app, 300);
+    key(app, KeyCode::Char('r'));
+    run_for(app, 100);
+    dump(app, "daily (a result, try again?)", out);
+    let tokens = app.s.save.profile.tokens;
+    let pays = app.s.save.profile.daily.result.unwrap();
+    key(app, KeyCode::Char('c'));
+    run_for(app, 200);
+    assert_eq!(app.s.save.profile.tokens, tokens + arcade::daily::Outcome::tokens(&pays) + 1 + won_badge(app));
+    dump(app, "daily (completed)", out);
+}
+
+/// Winning the first daily also earns Champion I.
+fn won_badge(app: &App) -> u64 {
+    if app.s.save.profile.has(Badge::Champion1) { config::badge_tokens(Badge::Champion1) } else { 0 }
 }

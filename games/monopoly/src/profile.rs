@@ -3,6 +3,7 @@
 use crate::badges::Badge;
 use crate::config::{self, SKINS};
 use crate::match_state::Difficulty;
+use arcade::badges::{Collector, EarnedBadge};
 use arcade::{LevelUp, Progress, Progression, Tally};
 use serde::{Deserialize, Serialize};
 
@@ -55,20 +56,24 @@ pub struct Profile {
     pub skins_owned: Vec<usize>,
     pub skin: Option<usize>,
     pub stats: Stats,
-    pub badges: Vec<EarnedBadge>,
+    pub badges: Vec<EarnedBadge<Badge>>,
     pub daily: crate::daily::DailyState,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EarnedBadge {
-    pub badge: Badge,
-    /// Wall-clock ms.
-    pub at: u64,
-    /// Shown on the Badges screen since it was earned.
-    pub seen: bool,
-}
-
 arcade::progression!(Profile, Stats);
+
+impl Collector for Profile {
+    type Badge = Badge;
+    fn earned(&self) -> &Vec<EarnedBadge<Badge>> {
+        &self.badges
+    }
+    fn earned_mut(&mut self) -> &mut Vec<EarnedBadge<Badge>> {
+        &mut self.badges
+    }
+    fn career_stats(&self) -> &Stats {
+        &self.stats
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DailySummary {
@@ -157,44 +162,13 @@ impl Profile {
         true
     }
 
-    pub fn has(&self, b: Badge) -> bool {
-        self.badges.iter().any(|e| e.badge == b)
-    }
-
-    /// Gives a badge and its tokens, once. Whether it was new.
-    pub fn award(&mut self, b: Badge, now: u64) -> bool {
-        if self.has(b) {
-            return false;
-        }
-        self.badges.push(EarnedBadge { badge: b, at: now, seen: false });
-        self.earn_tokens(b.tokens());
-        true
-    }
-
-    /// Career tiers the stats have reached and that are new.
-    pub fn award_career(&mut self, now: u64) -> Vec<Badge> {
-        crate::badges::career(&self.stats).into_iter().filter(|&b| self.award(b, now)).collect()
-    }
-
     /// Pays today's daily for its latest finished attempt and closes it.
     /// The tokens paid, if there was anything to pay.
     pub fn complete_daily(&mut self) -> Option<u64> {
-        let d = &mut self.daily;
-        let r = d.result.filter(|_| !d.completed)?;
-        let streak = d.streak_if_completed();
-        let total = r.tokens + d.streak_bonus();
-        d.streak = streak;
-        d.last_completed = Some(d.day);
-        d.completed = true;
-        d.history.push(crate::daily::DailyRecord { day: d.day, place: r.place, won: r.won, tokens: total });
-        if d.history.len() > 60 {
-            d.history.remove(0);
-        }
+        let (total, won) = self.daily.complete()?;
         self.earn_tokens(total);
         self.stats.daily_completed += 1;
-        if r.won {
-            self.stats.daily_won += 1;
-        }
+        self.stats.daily_won += won as u32;
         Some(total)
     }
 

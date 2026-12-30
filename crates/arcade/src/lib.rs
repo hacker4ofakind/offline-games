@@ -4,9 +4,12 @@
 
 pub mod anim;
 pub mod app;
+pub mod badges;
 pub mod card;
+pub mod daily;
 pub mod pomodoro;
 pub mod progress;
+pub mod rng;
 pub mod sound;
 pub mod storage;
 pub mod terminal;

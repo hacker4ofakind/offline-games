@@ -1,9 +1,11 @@
 //! Everything persistent, stored as one JSON file.
 
+use crate::daily::{DailyResult, DailyState, DailyTag};
 use crate::game::board::BoardKind;
 use crate::match_state::Match;
 use crate::profile::Profile;
 use arcade::Audio;
+use arcade::daily::{DailySave, Slots};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,39 +69,20 @@ pub struct SaveData {
     pub playing_daily: bool,
 }
 
-impl SaveData {
-    /// Puts the daily's match where the game screen plays from.
-    pub fn enter_daily(&mut self) {
-        if !self.playing_daily {
-            std::mem::swap(&mut self.current_match, &mut self.daily_match);
-            self.playing_daily = true;
-        }
+impl DailySave for SaveData {
+    type Match = Match;
+    type Result = DailyResult;
+    fn slots(&mut self) -> Slots<'_, Match> {
+        Slots { regular: &mut self.current_match, daily: &mut self.daily_match, playing_daily: &mut self.playing_daily }
     }
-
-    /// Puts the regular match back.
-    pub fn leave_daily(&mut self) {
-        if self.playing_daily {
-            std::mem::swap(&mut self.current_match, &mut self.daily_match);
-            self.playing_daily = false;
-        }
+    fn state(&mut self) -> &mut DailyState {
+        &mut self.profile.daily
     }
-
-    /// A new day: an unclaimed finished attempt pays out by itself, an
-    /// unfinished one is dropped. Returns what was paid.
-    pub fn daily_rollover(&mut self, today: i64) -> Option<u64> {
-        if self.playing_daily || self.profile.daily.day == today {
-            return None;
-        }
-        let paid = self.profile.complete_daily();
-        let d = &mut self.profile.daily;
-        d.day = today;
-        d.attempts = 0;
-        d.result = None;
-        d.completed = false;
-        if self.daily_match.as_ref().is_some_and(|m| m.daily.is_none_or(|t| t.day != today)) {
-            self.daily_match = None;
-        }
-        paid
+    fn tag(m: &Match) -> Option<DailyTag> {
+        m.daily
+    }
+    fn complete_daily(&mut self) -> Option<u64> {
+        self.profile.complete_daily()
     }
 }
 

@@ -1,7 +1,10 @@
+pub mod badges;
+pub mod daily;
 pub mod difficulty;
 pub mod game;
 pub mod help;
 pub mod menu;
 pub mod results;
+pub mod settings;
 pub mod shop;
 pub mod stats;

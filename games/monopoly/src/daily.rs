@@ -7,17 +7,11 @@ use crate::game::board::{self, Group};
 use crate::game::rng::Rng;
 use crate::game::{HUMAN, Rules};
 use crate::match_state::{Difficulty, Match};
-use chrono::{Datelike, Local, NaiveDate, Weekday};
+#[cfg(test)]
+pub use arcade::daily::DailyRecord;
+pub use arcade::daily::{DailyTag, date, today};
+use chrono::{Datelike, Weekday};
 use serde::{Deserialize, Serialize};
-
-/// Today's local date as a day number (days since 1 January of year 1).
-pub fn today() -> i64 {
-    Local::now().date_naive().num_days_from_ce() as i64
-}
-
-pub fn date(day: i64) -> NaiveDate {
-    NaiveDate::from_num_days_from_ce_opt(day as i32).unwrap_or_default()
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Twist {
@@ -74,13 +68,6 @@ impl Twist {
     }
 }
 
-/// Which day's challenge a match is, and which try.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DailyTag {
-    pub day: i64,
-    pub attempt: u8,
-}
-
 /// How a finished attempt went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DailyResult {
@@ -94,44 +81,19 @@ pub struct DailyResult {
     pub tokens: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DailyRecord {
-    pub day: i64,
-    pub place: u8,
-    pub won: bool,
-    pub tokens: u64,
-}
+pub type DailyState = arcade::daily::DailyState<DailyResult>;
 
-/// Today's challenge and the history.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DailyState {
-    pub day: i64,
-    pub attempts: u8,
-    /// The latest finished attempt, until you complete or try again.
-    pub result: Option<DailyResult>,
-    pub completed: bool,
-    pub streak: u32,
-    pub last_completed: Option<i64>,
-    pub history: Vec<DailyRecord>,
-}
-
-impl DailyState {
-    /// The streak if today were completed now.
-    pub fn streak_if_completed(&self) -> u32 {
-        match self.last_completed {
-            Some(d) if d == self.day => self.streak,
-            Some(d) if d + 1 == self.day => self.streak + 1,
-            _ => 1,
-        }
+impl arcade::daily::Outcome for DailyResult {
+    const ATTEMPTS: u8 = config::DAILY.attempts;
+    const MAX_STREAK_BONUS: u64 = config::DAILY.max_streak_bonus;
+    fn place(&self) -> u8 {
+        self.place
     }
-
-    pub fn streak_bonus(&self) -> u64 {
-        (self.streak_if_completed() as u64).min(config::DAILY.max_streak_bonus)
+    fn won(&self) -> bool {
+        self.won
     }
-
-    pub fn can_retry(&self) -> bool {
-        !self.completed && self.attempts < config::DAILY.attempts
+    fn tokens(&self) -> u64 {
+        self.tokens
     }
 }
 
@@ -146,7 +108,7 @@ pub fn score_tokens(peak: i64, bots_peak: i64) -> u64 {
 pub fn new_match(day: i64, attempt: u8) -> Match {
     let d = config::DAILY;
     let twist = Twist::of(day);
-    let seed = (day as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (attempt as u64).wrapping_mul(0xD1B5_4A32_D192_ED03);
+    let seed = arcade::daily::seed(day, attempt);
     let rules = Rules { round_limit: Some(d.rounds), last_in_line: twist == Twist::LastInLine, ..Rules::default() };
     let mut m = Match::new(Difficulty::Hard, rules, false, seed);
     m.daily = Some(DailyTag { day, attempt });
@@ -194,6 +156,7 @@ pub fn new_match(day: i64, attempt: u8) -> Match {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::NaiveDate;
 
     fn day_of(y: i32, m: u32, d: u32) -> i64 {
         NaiveDate::from_ymd_opt(y, m, d).unwrap().num_days_from_ce() as i64
@@ -215,19 +178,6 @@ mod tests {
         assert_eq!(score_tokens(1000, 3000), 0, "never below 0");
         assert_eq!(score_tokens(3500, 3000), 3);
         assert_eq!(score_tokens(30_000, 3000), 10, "capped");
-    }
-
-    #[test]
-    fn streaks_count_days_in_a_row_up_to_seven() {
-        let mut st = DailyState { day: 100, ..Default::default() };
-        assert_eq!(st.streak_bonus(), 1);
-        st.last_completed = Some(99);
-        st.streak = 3;
-        assert_eq!(st.streak_bonus(), 4);
-        st.streak = 20;
-        assert_eq!(st.streak_bonus(), 7);
-        st.last_completed = Some(97);
-        assert_eq!(st.streak_bonus(), 1, "a missed day starts again");
     }
 
     #[test]

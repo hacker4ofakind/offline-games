@@ -4,10 +4,13 @@
 #![allow(clippy::needless_range_loop, clippy::large_enum_variant)]
 
 mod app;
+mod badges;
 mod bot;
 mod config;
+mod daily;
 mod game;
 mod profile;
+mod recap;
 mod save;
 mod scoring;
 mod screens;

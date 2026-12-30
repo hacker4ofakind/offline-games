@@ -9,7 +9,7 @@
 pub mod board;
 pub mod cards;
 pub mod grudge;
-pub mod rng;
+pub use arcade::rng;
 pub mod trade;
 
 #[cfg(test)]

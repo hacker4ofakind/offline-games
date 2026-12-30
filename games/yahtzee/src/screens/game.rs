@@ -1,7 +1,9 @@
-use crate::app::{ModalKind, Nav, Screen, Services, finish_match, render_status_strip, to_menu};
+use crate::app::{ModalKind, Nav, Screen, Services, award_in_match, finish_match, render_status_strip, to_menu};
 use crate::bot::{self, BotAction};
-use crate::config::{self, UPPER_BONUS, UPPER_BONUS_THRESHOLD};
+use crate::config::{self, UPPER_BONUS_THRESHOLD};
+use crate::daily::Twist;
 use crate::game::{Match, ROUNDS, Side};
+use crate::recap::TurnNote;
 use crate::scoring::{Category, is_yahtzee};
 use crate::screens::results::ResultsScreen;
 use crate::sound::sfx;
@@ -78,8 +80,7 @@ pub struct GameScreen {
 }
 
 fn first_open(m: &Match, from: usize) -> usize {
-    let card = m.card(Side::Player);
-    (0..13).map(|k| (from + k) % 13).find(|&i| card.scores[i].is_none()).unwrap_or(0)
+    (0..13).map(|k| (from + k) % 13).find(|&i| m.is_open(Side::Player, Category::from_index(i))).unwrap_or(0)
 }
 
 impl GameScreen {
@@ -96,7 +97,9 @@ impl GameScreen {
             }
             for side in [Side::Player, Side::Bot] {
                 upper_disp[side.index()] = m.card(side).upper_sum() as f32;
-                total_disp[side.index()] = m.card(side).total() as f32;
+                total_disp[side.index()] = m.total(side) as f32;
+                // Hard needs its strategy for these rules, and the recap yours.
+                s.extra.brain(m.solve_for(side));
             }
             last_turn = (m.turn, m.round);
             cursor = first_open(m, 0);
@@ -120,7 +123,8 @@ impl GameScreen {
             shake_at: None,
             closing: None,
             zero_confirm: None,
-            game_over_at: None,
+            // Closed right after the last box: straight on to the results.
+            game_over_at: m.filter(|m| m.is_over()).map(|_| now),
             turn_at: now,
             last_turn,
             roll_at: None,
@@ -182,7 +186,7 @@ impl GameScreen {
     }
 
     fn speed(&self, s: &Services, ms: u64) -> u64 {
-        if s.save.settings.fast_bot { ms * 35 / 100 } else { ms }
+        ms * s.save.settings.bot_speed().percent() / 100
     }
 
     // ---- actions -----------------------------------------------------------
@@ -195,7 +199,16 @@ impl GameScreen {
         if !m.can_roll() {
             return;
         }
+        // What a 4th roll changes is known as soon as it's rolled.
+        let extra = m.turn == Side::Player && m.rolls_used >= m.rules.rolls[Side::Player.index()];
+        let brain = s.extra.brain(m.solve_for(m.turn));
+        let best = |m: &Match| brain.strategy().map(|b| bot::appraise(m, b).options[0].1);
+        let before = if extra { best(m) } else { None };
         let rolled = m.roll();
+        if extra {
+            m.recap.extra_rolls += 1;
+            m.recap.extra_gain += before.zip(best(m)).map_or(0.0, |(a, b)| b - a);
+        }
         let mut rng = rand::rng();
         let mut rank = 0;
         for i in 0..5 {
@@ -243,7 +256,16 @@ impl GameScreen {
         };
         let side = m.turn;
         let before = m.card(side).upper_sum();
+        let (round, daily, bonus) = (m.round, m.daily.is_some(), m.rules.bonus);
+        let brain = s.extra.brain(m.solve_for(side));
+        let appraisal = match brain.strategy() {
+            Some(b) if side == Side::Player => Some(bot::appraise(m, b)),
+            _ => None,
+        };
         let Some(value) = m.place(cat) else { return };
+        if let Some(a) = &appraisal {
+            m.recap.turns.push(TurnNote::new(round, cat, value, a));
+        }
         let after = m.card(side).upper_sum();
         let over = m.is_over();
         self.score_fx = Some(ScoreFx { side, cat, value, at: now });
@@ -251,10 +273,12 @@ impl GameScreen {
             self.bonus_fx = Some((side, now));
             s.play(sfx::BONUS);
             if side == Side::Player {
-                s.save.profile.stats.upper_bonuses += 1;
-                self.say(format!("Left section bonus! +{UPPER_BONUS}"), theme::GOLD, now);
+                if !daily {
+                    s.save.profile.stats.upper_bonuses += 1;
+                }
+                self.say(format!("Left section bonus! +{bonus}"), theme::GOLD, now);
             } else {
-                self.say(format!("The bot got the left section bonus (+{UPPER_BONUS})"), theme::BOT, now);
+                self.say(format!("The bot got the left section bonus (+{bonus})"), theme::BOT, now);
             }
         } else {
             s.play(sfx::SCORE);
@@ -268,6 +292,7 @@ impl GameScreen {
         if over {
             self.game_over_at = Some(now + Duration::from_millis(1_800));
         }
+        award_in_match(s);
         s.persist();
     }
 
@@ -285,6 +310,8 @@ impl GameScreen {
             s.play(sfx::COINS);
             self.say("Token spent: 4th roll unlocked! Press SPACE to roll.", theme::GOLD, now);
             s.persist();
+        } else if m.daily.is_some() {
+            self.nope("No 4th rolls for tokens in a daily challenge.", now);
         } else if m.token_used_this_turn {
             self.nope("You already used an extra roll this turn.", now);
         } else if tokens == 0 {
@@ -349,10 +376,15 @@ impl GameScreen {
             self.land_check = false;
             if is_yahtzee(&m.dice) {
                 self.celebrate_at = Some(now);
-                if m.turn == Side::Player {
+                let mine = m.turn == Side::Player;
+                if mine && m.daily.is_none() {
                     s.save.profile.stats.yahtzees += 1;
                 }
                 s.play(sfx::YAHTZEE);
+                if mine {
+                    award_in_match(s);
+                    s.persist();
+                }
             }
         }
         let Some(m) = s.save.current_match.as_ref() else {
@@ -364,7 +396,7 @@ impl GameScreen {
         for side in [Side::Player, Side::Bot] {
             let i = side.index();
             self.upper_disp[i] += (m.card(side).upper_sum() as f32 - self.upper_disp[i]) * k;
-            self.total_disp[i] += (m.card(side).total() as f32 - self.total_disp[i]) * k;
+            self.total_disp[i] += (m.total(side) as f32 - self.total_disp[i]) * k;
         }
 
         if (m.turn, m.round) != self.last_turn {
@@ -410,7 +442,7 @@ impl GameScreen {
             BotStep::Toggle(i) => self.toggle(i, s, false),
             BotStep::Cursor(i) => self.bot_cursor = Some(i),
             BotStep::Place(c) => self.place(c, s),
-            BotStep::Decide => match bot::decide(m, s.extra.strategy()) {
+            BotStep::Decide => match bot::decide(m, s.extra.brain(m.solve_for(m.turn)).strategy()) {
                 None => {
                     self.bot_queue.push_front((150, BotStep::Decide));
                 }
@@ -462,9 +494,9 @@ impl GameScreen {
             return Nav::Stay;
         }
         if matches!(k.code, KeyCode::Char('f' | 'F')) {
-            s.save.settings.fast_bot = !s.save.settings.fast_bot;
-            let txt = if s.save.settings.fast_bot { "Bot speed: fast" } else { "Bot speed: normal" };
-            self.say(txt, theme::DIM, now);
+            let speed = s.save.settings.bot_speed().step(1);
+            s.save.settings.set_bot_speed(speed);
+            self.say(format!("Bot speed: {}", speed.name()), theme::DIM, now);
             s.dirty = true;
             return Nav::Stay;
         }
@@ -496,7 +528,11 @@ impl GameScreen {
             }
             KeyCode::Up | KeyCode::Char('k') => self.move_cursor(m, -1),
             KeyCode::Down | KeyCode::Char('j') => self.move_cursor(m, 1),
-            KeyCode::Left | KeyCode::Right | KeyCode::Char('h' | 'l') => self.switch_section(m),
+            KeyCode::Left | KeyCode::Right | KeyCode::Char('h' | 'l') => {
+                if !self.switch_section(m) && m.rules.left_first {
+                    self.nope("Today the left section comes first.", now);
+                }
+            }
             KeyCode::Enter => {
                 if !m.has_rolled() {
                     self.nope("Roll first (SPACE).", now);
@@ -504,6 +540,8 @@ impl GameScreen {
                     let cat = Category::from_index(self.cursor);
                     if !m.card(Side::Player).is_open(cat) {
                         self.nope("That box is already filled.", now);
+                    } else if !m.is_open(Side::Player, cat) {
+                        self.nope("Today the left section comes first.", now);
                     } else if m.preview(cat) == 0
                         && self.zero_confirm.is_none_or(|(c, at)| c != cat || elapsed_ms(at, now) > 5_000)
                     {
@@ -525,6 +563,8 @@ impl GameScreen {
             KeyCode::Char('w' | 'W') => {
                 if m.wait_token_eligible(s.save.profile.tokens) && !busy {
                     s.open_modal(ModalKind::WaitToken);
+                } else if m.daily.is_some() {
+                    self.nope("No waiting for tokens in a daily challenge.", now);
                 } else if m.wait_used {
                     self.nope("You already used the 5-minute wait this match.", now);
                 } else {
@@ -537,25 +577,28 @@ impl GameScreen {
     }
 
     fn move_cursor(&mut self, m: &Match, dir: i32) {
-        let card = m.card(Side::Player);
         let mut i = self.cursor as i32;
         for _ in 0..13 {
             i = (i + dir).rem_euclid(13);
-            if card.scores[i as usize].is_none() {
+            if m.is_open(Side::Player, Category::from_index(i as usize)) {
                 self.cursor = i as usize;
                 return;
             }
         }
     }
 
-    fn switch_section(&mut self, m: &Match) {
-        let card = m.card(Side::Player);
+    /// Whether there was an open box to go to.
+    fn switch_section(&mut self, m: &Match) -> bool {
         let (range, row) = if self.cursor < 6 { (6..13, self.cursor.min(6)) } else { (0..6, (self.cursor - 6).min(5)) };
         let start = range.start + row;
-        let best = range.clone().filter(|&i| card.scores[i].is_none()).min_by_key(|&i| (i as i32 - start as i32).abs());
+        let best = range
+            .clone()
+            .filter(|&i| m.is_open(Side::Player, Category::from_index(i)))
+            .min_by_key(|&i| (i as i32 - start as i32).abs());
         if let Some(b) = best {
             self.cursor = b;
         }
+        best.is_some()
     }
 
     fn pause_key(&mut self, sel: usize, k: KeyEvent, s: &mut Services) -> Nav {
@@ -575,7 +618,8 @@ impl GameScreen {
                         self.say("Game saved.", theme::GREEN, s.now);
                     }
                     _ => {
-                        s.save.settings.fast_bot = !s.save.settings.fast_bot;
+                        let speed = s.save.settings.bot_speed().step(1);
+                        s.save.settings.set_bot_speed(speed);
                         s.dirty = true;
                     }
                 }
@@ -610,7 +654,11 @@ impl GameScreen {
         let t = s.t();
         let (x0, y0) = (c.x as i32, c.y as i32);
 
-        render_status_strip(buf, c, y0, s, &format!("vs {} bot", m.difficulty.name()));
+        let place = match m.daily {
+            Some(tag) => format!("Daily: {}", Twist::of(tag.day).name()),
+            None => format!("vs {} bot", m.difficulty.name()),
+        };
+        render_status_strip(buf, c, y0, s, &place);
         self.render_turn_banner(buf, c, m, s);
         self.render_dice(buf, c, m, s);
 
@@ -620,9 +668,10 @@ impl GameScreen {
         let mut x = x0 + 14;
         put(buf, x, ry, "Rolls", fg(theme::DIM));
         x += 6;
-        for k in 0..m.max_rolls.max(3) {
+        let base_rolls = m.rules.rolls[m.turn.index()];
+        for k in 0..m.max_rolls {
             let used = k < m.rolls_used;
-            let color = if k >= 3 {
+            let color = if k >= base_rolls {
                 theme::GOLD
             } else if used {
                 side_color
@@ -632,7 +681,7 @@ impl GameScreen {
             put(buf, x, ry, if used { "●" } else { "○" }, bold(color));
             x += 2;
         }
-        if m.turn == Side::Player {
+        if m.turn == Side::Player && m.daily.is_none() {
             let tokens = s.save.profile.tokens;
             let tok = format!("Tokens {tokens}");
             put(buf, x + 2, ry, &tok, bold(theme::GOLD));
@@ -659,22 +708,15 @@ impl GameScreen {
         self.render_right(buf, right, m, s);
 
         if m.turn == Side::Player {
-            hints(
-                buf,
-                c,
-                y0 + 28,
-                &[
-                    ("Space", "roll"),
-                    ("1-5", "hold"),
-                    ("↑↓←→", "choose box"),
-                    ("Enter", "score"),
-                    ("T", "token roll"),
-                    ("Esc", "menu"),
-                ],
-            );
+            let mut keys =
+                vec![("Space", "roll"), ("1-5", "hold"), ("↑↓←→", "choose box"), ("Enter", "score"), ("Esc", "menu")];
+            if m.daily.is_none() {
+                keys.insert(4, ("T", "token roll"));
+            }
+            hints(buf, c, y0 + 28, &keys);
         } else {
-            let speed = if s.save.settings.fast_bot { "bot speed: fast" } else { "bot speed: normal" };
-            hints(buf, c, y0 + 28, &[("F", speed), ("Esc", "menu")]);
+            let speed = format!("bot speed: {}", s.save.settings.bot_speed().name());
+            hints(buf, c, y0 + 28, &[("F", &speed), ("Esc", "menu")]);
         }
 
         if let Some(sel) = self.pause {
@@ -808,8 +850,9 @@ impl GameScreen {
         let (text, color) = if self.game_over_at.is_some() {
             ("Game over! Tallying up ...".to_string(), theme::GOLD)
         } else if m.turn == Side::Bot {
-            if m.difficulty == crate::game::Difficulty::Hard && s.extra.strategy().is_none() {
-                (format!("The Hard bot is getting ready ... {:.0}%", s.extra.progress() * 100.0), theme::BOT)
+            let brain = s.extra.brain(m.solve_for(Side::Bot));
+            if m.difficulty == crate::game::Difficulty::Hard && brain.strategy().is_none() {
+                (format!("The Hard bot is getting ready ... {:.0}%", brain.progress() * 100.0), theme::BOT)
             } else {
                 let dots = ".".repeat(1 + (elapsed_ms(s.start, now) / 400 % 3) as usize);
                 (format!("The {} bot is thinking{dots}", m.difficulty.name().to_lowercase()), theme::BOT)
@@ -827,7 +870,7 @@ impl GameScreen {
     fn row_bg(&self, buf: &mut Buffer, cat: Category, px: i32, y: i32, m: &Match, s: &Services) {
         let now = s.now;
         let player_turn = m.turn == Side::Player && self.game_over_at.is_none() && self.closing.is_none();
-        if player_turn && self.cursor == cat.index() && m.card(Side::Player).is_open(cat) {
+        if player_turn && self.cursor == cat.index() && m.is_open(Side::Player, cat) {
             ui::set_bg(buf, px + 1, y, 47, theme::HILITE_BG);
             let bob = if m.has_rolled() { (pulse(s.t(), 1.0) * 1.2) as i32 } else { 0 };
             put(buf, px + 1 + bob, y, "▶", bold(theme::GOLD));
@@ -851,9 +894,12 @@ impl GameScreen {
     fn render_row(&self, buf: &mut Buffer, cat: Category, px: i32, y: i32, m: &Match, s: &Services) {
         self.row_bg(buf, cat, px, y, m, s);
         let now = s.now;
-        let open_for_player = m.card(Side::Player).is_open(cat);
+        let open_for_player = m.is_open(Side::Player, cat);
         let name_color = if open_for_player { theme::TEXT } else { theme::DIM };
         put(buf, px + 4, y, cat.name(), fg(name_color));
+        if m.rules.double == Some(cat) {
+            put(buf, px + 5 + cat.name().len() as i32, y, "x2", bold(theme::GOLD));
+        }
 
         let show_preview = m.turn == Side::Player
             && m.has_rolled()
@@ -895,7 +941,8 @@ impl GameScreen {
     fn render_rule(&self, buf: &mut Buffer, px: i32, y: i32, upper: bool, m: &Match) {
         if m.turn == Side::Player && (self.cursor < 6) == upper && self.game_over_at.is_none() {
             let cat = Category::from_index(self.cursor);
-            put(buf, px + 4, y, &format!("{}: {}", cat.name(), cat.rule()), fg(theme::DIM));
+            let doubled = if m.rules.double == Some(cat) { ", doubled" } else { "" };
+            put(buf, px + 4, y, &format!("{}: {}{doubled}", cat.name(), cat.rule()), fg(theme::DIM));
         }
     }
 
@@ -915,8 +962,8 @@ impl GameScreen {
             let card = m.card(side);
             let color = if side == Side::Player { theme::PLAYER } else { theme::BOT };
             put_right(buf, right, py + 9, &format!("{:.0}", self.upper_disp[side.index()]), bold(color));
-            let (txt, st) = if card.bonus() > 0 {
-                (UPPER_BONUS.to_string(), bold(theme::GOLD))
+            let (txt, st) = if card.has_bonus() {
+                (m.rules.bonus.to_string(), bold(theme::GOLD))
             } else if card.scores[..6].iter().all(Option::is_some) || !bonus_still_possible(card) {
                 ("0".to_string(), fg(theme::DIM))
             } else {
@@ -936,7 +983,7 @@ impl GameScreen {
             let frac = disp / UPPER_BONUS_THRESHOLD as f32;
             let bar_w = 24u16;
             let bx = px + 8;
-            if card.bonus() > 0 {
+            if card.has_bonus() {
                 let flash =
                     self.bonus_fx.as_ref().filter(|(sd, _)| *sd == side).map(|(_, at)| progress(*at, now, 1_600));
                 for i in 0..bar_w as i32 {
@@ -954,7 +1001,7 @@ impl GameScreen {
                     &format!("{}/{UPPER_BONUS_THRESHOLD}", card.upper_sum()),
                     bold(theme::GOLD),
                 );
-                put(buf, bx + bar_w as i32 + 9, y, "✓ +35", bold(theme::GOLD));
+                put(buf, bx + bar_w as i32 + 9, y, &format!("✓ +{}", m.rules.bonus), bold(theme::GOLD));
             } else {
                 ui::bar(buf, bx, y, bar_w, frac, mix(color, theme::TRACK, 0.55), color);
                 put(buf, bx + bar_w as i32 + 2, y, &format!("{:.0}/{UPPER_BONUS_THRESHOLD}", disp), fg(theme::TEXT));
@@ -981,14 +1028,21 @@ impl GameScreen {
         put(buf, px + 2, py + 9, &"─".repeat(45), fg(theme::FAINT));
         put(buf, px + 4, py + 10, "Right section", fg(theme::TEXT));
         put(buf, px + 4, py + 11, "Left section + bonus", fg(theme::TEXT));
-        put(buf, px + 2, py + 12, &"─".repeat(45), fg(theme::FAINT));
+        if m.rules.head_start == [0, 0] {
+            put(buf, px + 2, py + 12, &"─".repeat(45), fg(theme::FAINT));
+        } else {
+            put(buf, px + 4, py + 12, "Head start", fg(theme::GOLD));
+            for (side, right) in [(Side::Player, px + 36), (Side::Bot, px + 45)] {
+                put_right(buf, right, py + 12, &m.rules.head_start[side.index()].to_string(), fg(theme::GOLD));
+            }
+        }
         put(buf, px + 4, py + 13, "TOTAL", bold(theme::GOLD));
         let totals = m.totals();
         for (side, right) in [(Side::Player, px + 36), (Side::Bot, px + 45)] {
             let card = m.card(side);
             let color = if side == Side::Player { theme::PLAYER } else { theme::BOT };
             put_right(buf, right, py + 10, &card.lower_sum().to_string(), fg(theme::TEXT));
-            put_right(buf, right, py + 11, &(card.upper_sum() + card.bonus()).to_string(), fg(theme::TEXT));
+            put_right(buf, right, py + 11, &(card.upper_sum() + m.bonus(side)).to_string(), fg(theme::TEXT));
             let leading = totals[side.index()] > totals[side.other().index()];
             let st = if leading { bold(color).add_modifier(Modifier::UNDERLINED) } else { bold(color) };
             put_right(buf, right, py + 13, &format!("{:.0}", self.total_disp[side.index()]), st);
@@ -999,8 +1053,8 @@ impl GameScreen {
     fn render_pause(&self, buf: &mut Buffer, c: Rect, sel: usize, s: &Services) {
         let r = ui::centered(c, 42, 9);
         ui::panel(buf, r, theme::GOLD, Some(("PAUSED", theme::GOLD)), Some(theme::MODAL_BG));
-        let speed = if s.save.settings.fast_bot { "Bot speed: fast" } else { "Bot speed: normal" };
-        let items = ["Resume", "Save & exit to main menu", speed];
+        let speed = format!("Bot speed: {}", s.save.settings.bot_speed().name());
+        let items = ["Resume", "Save & exit to main menu", &speed];
         for (i, it) in items.iter().enumerate() {
             let y = r.y as i32 + 2 + i as i32;
             if i == sel {

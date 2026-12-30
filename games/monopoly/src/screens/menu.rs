@@ -9,6 +9,7 @@ use crate::ui::menu::MenuList;
 use crate::ui::{self, bigtext, bold, fg, group_color, hints, put, put_centered, session, theme};
 use arcade::anim::{mix, pulse};
 use arcade::app::break_hint;
+use arcade::badges::Collector;
 use crossterm::event::KeyEvent;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -137,26 +138,11 @@ impl MenuScreen {
                 Item::Daily => {
                     let d = &s.save.profile.daily;
                     let twist = crate::daily::Twist::of(crate::daily::today()).name();
-                    let state = if d.completed {
-                        "done for today".to_string()
-                    } else if d.attempts == 0 {
-                        "new".to_string()
-                    } else {
-                        format!("{} of {} tries", d.attempts, crate::config::DAILY.attempts)
-                    };
-                    format!("Daily challenge  ({twist} · {state})")
+                    format!("Daily challenge  ({twist} · {})", d.status())
                 }
                 Item::Shop => "Shop".into(),
                 Item::Stats => "Stats".into(),
-                Item::Badges => {
-                    let p = &s.save.profile;
-                    let new = p.badges.iter().filter(|e| !e.seen).count();
-                    let mut l = format!("Badges  ({} of {})", p.badges.len(), crate::badges::Badge::ALL.len());
-                    if new > 0 {
-                        l.push_str(&format!("  ·  {new} new"));
-                    }
-                    l
-                }
+                Item::Badges => s.save.profile.badges_label(),
                 Item::Settings => "Settings".into(),
                 Item::Help => "How to play".into(),
                 Item::Quit => s.quit_label.into(),

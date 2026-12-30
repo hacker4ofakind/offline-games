@@ -1,6 +1,6 @@
 //! The 13 boxes of the score card and how dice score in them.
 
-use crate::config::{UPPER_BONUS, UPPER_BONUS_THRESHOLD};
+use crate::config::UPPER_BONUS_THRESHOLD;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -176,16 +176,12 @@ impl Scorecard {
         self.scores[..6].iter().flatten().sum()
     }
 
-    pub fn bonus(&self) -> u32 {
-        if self.upper_sum() >= UPPER_BONUS_THRESHOLD { UPPER_BONUS } else { 0 }
+    pub fn has_bonus(&self) -> bool {
+        self.upper_sum() >= UPPER_BONUS_THRESHOLD
     }
 
     pub fn lower_sum(&self) -> u32 {
         self.scores[6..].iter().flatten().sum()
-    }
-
-    pub fn total(&self) -> u32 {
-        self.upper_sum() + self.bonus() + self.lower_sum()
     }
 
     pub fn filled(&self) -> usize {
@@ -199,10 +195,6 @@ impl Scorecard {
     /// Bit `i` set = category `i` already used.
     pub fn mask(&self) -> u16 {
         self.scores.iter().enumerate().filter(|(_, s)| s.is_some()).fold(0, |m, (i, _)| m | (1 << i))
-    }
-
-    pub fn open(&self) -> impl Iterator<Item = Category> + '_ {
-        Category::ALL.into_iter().filter(|c| self.is_open(*c))
     }
 }
 
@@ -260,8 +252,8 @@ mod tests {
             card.scores[i] = Some(v);
         }
         assert_eq!(card.upper_sum(), 63);
-        assert_eq!(card.bonus(), 35);
+        assert!(card.has_bonus());
         card.scores[0] = Some(2);
-        assert_eq!(card.bonus(), 0);
+        assert!(!card.has_bonus());
     }
 }

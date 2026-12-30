@@ -9,11 +9,21 @@ use crate::profile::{MatchReward, ShopItem};
 use crate::save::SaveData;
 use crate::screens::menu::draw_track;
 use crate::screens::{
-    badges::BadgesScreen, daily::DailyScreen, game::GameScreen, help::HelpScreen, menu::MenuScreen,
-    results::ResultsScreen, settings::SettingsScreen, setup::SetupScreen, shop::ShopScreen, stats::StatsScreen,
+    badges::{self, BadgesScreen},
+    daily::DailyScreen,
+    game::GameScreen,
+    help::HelpScreen,
+    menu::MenuScreen,
+    results::ResultsScreen,
+    settings::SettingsScreen,
+    setup::SetupScreen,
+    shop::ShopScreen,
+    stats::StatsScreen,
 };
 use crate::sound::{self, sfx};
 use crate::ui::theme;
+use arcade::badges::{Badge as _, Collector, announce};
+use arcade::daily::DailySave;
 use arcade::{Info, Progression, Question};
 use crossterm::event::KeyEvent;
 use ratatui::buffer::Buffer;
@@ -80,7 +90,13 @@ impl arcade::Screen<Monopoly> for Screen {
             Screen::Game(x) => x.key(k, s),
             Screen::Shop(x) => x.key(k, s),
             Screen::Stats(x) => x.key(k, s),
-            Screen::Badges(x) => x.key(k, s),
+            Screen::Badges(x) => {
+                if x.key(k, s) {
+                    to_menu(s)
+                } else {
+                    Nav::Stay
+                }
+            }
             Screen::Daily(x) => x.key(k, s),
             Screen::Settings(x) => x.key(k, s),
             Screen::Help(x) => x.key(k, s),
@@ -95,7 +111,7 @@ impl arcade::Screen<Monopoly> for Screen {
             Screen::Game(x) => x.render(buf, area, s),
             Screen::Shop(x) => x.render(buf, area, s),
             Screen::Stats(x) => x.render(buf, area, s),
-            Screen::Badges(x) => x.render(buf, area, s),
+            Screen::Badges(x) => badges::render(x, buf, area, s),
             Screen::Daily(x) => x.render(buf, area, s),
             Screen::Settings(x) => x.render(buf, area, s),
             Screen::Help(x) => x.render(buf, area, s),
@@ -127,9 +143,8 @@ impl arcade::Screen<Monopoly> for Screen {
 
 /// Career badges the stats have earned since they were last looked at.
 fn award_career(s: &mut Services) {
-    for b in s.save.profile.award_career(s.wall) {
-        s.toast(format!("Badge earned: {} {}  ·  +{} tokens", b.icon(), b.name(), b.tokens()), theme::GOLD);
-    }
+    let new = s.save.profile.award_career(s.wall);
+    announce(s, &new);
 }
 
 impl arcade::Game for Monopoly {

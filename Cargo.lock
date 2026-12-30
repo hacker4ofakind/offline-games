@@ -67,6 +67,7 @@ dependencies = [
 name = "arcade"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "crossterm",
  "ctrlc",
  "dirs",
@@ -2845,6 +2846,7 @@ name = "yahtzee"
 version = "0.1.0"
 dependencies = [
  "arcade",
+ "chrono",
  "crossterm",
  "rand 0.10.3",
  "ratatui",

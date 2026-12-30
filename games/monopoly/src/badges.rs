@@ -6,7 +6,7 @@ use crate::game::board::{Group, RAILROADS};
 use crate::game::{HUMAN, View};
 use crate::match_state::{Difficulty, Match};
 use crate::profile::Stats;
-use ratatui::style::Color;
+use arcade::badges::Badge as _;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -45,27 +45,6 @@ pub enum Badge {
     Champion3,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    Ladder,
-    Feats,
-    Moments,
-    Career,
-}
-
-impl Section {
-    pub const ALL: [Section; 4] = [Section::Ladder, Section::Feats, Section::Moments, Section::Career];
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Section::Ladder => "WINS",
-            Section::Feats => "HOW YOU WIN  (Hard or Extra Hard)",
-            Section::Moments => "MOMENTS IN A MATCH",
-            Section::Career => "CAREER",
-        }
-    }
-}
-
 /// A career badge's running total, and what each tier needs.
 pub enum Career {
     Wins,
@@ -75,10 +54,14 @@ pub enum Career {
     DailyWins,
 }
 
-impl Badge {
-    pub const ALL: [Badge; 32] = {
+impl arcade::badges::Badge for Badge {
+    type Stats = Stats;
+    const SECTIONS: &'static [&'static str] =
+        &["WINS", "HOW YOU WIN  (Hard or Extra Hard)", "MOMENTS IN A MATCH", "CAREER"];
+    const GRADES: [u64; 3] = [5, 10, 20];
+    const ALL: &'static [Badge] = {
         use Badge::*;
-        [
+        &[
             Rookie,
             Contender,
             Elite,
@@ -114,17 +97,17 @@ impl Badge {
         ]
     };
 
-    pub fn section(self) -> Section {
+    fn section(self) -> usize {
         use Badge::*;
         match self {
-            Rookie | Contender | Elite | Unreal => Section::Ladder,
-            Speedrun | Blitz | Landslide | WireToWire | Comeback | LoneWolf | Unassisted | SoloWipe => Section::Feats,
-            Tycoon | Hotelier | Logistician | Jackpot | Antisocial => Section::Moments,
-            _ => Section::Career,
+            Rookie | Contender | Elite | Unreal => 0,
+            Speedrun | Blitz | Landslide | WireToWire | Comeback | LoneWolf | Unassisted | SoloWipe => 1,
+            Tycoon | Hotelier | Logistician | Jackpot | Antisocial => 2,
+            _ => 3,
         }
     }
 
-    pub fn name(self) -> &'static str {
+    fn name(self) -> &'static str {
         use Badge::*;
         match self {
             Rookie => "Rookie",
@@ -162,9 +145,9 @@ impl Badge {
         }
     }
 
-    pub fn about(self) -> String {
+    fn about(self) -> String {
         use Badge::*;
-        let career = |what: &str| format!("{} {what} in all your matches.", self.target().map_or(0, |t| t.1));
+        let career = |what: &str| format!("{} {what} in all your matches.", self.career().map_or(0, |t| t.1));
         match self {
             Rookie => "Win a match on Easy.".into(),
             Contender => "Win a match on Medium.".into(),
@@ -187,18 +170,15 @@ impl Badge {
             Landlord1 | Landlord2 | Landlord3 => career("rent collected"),
             Developer1 | Developer2 | Developer3 => career("houses and hotels built"),
             Regular1 | Regular2 | Regular3 => {
-                format!("Complete {} daily challenges.", self.target().map_or(0, |t| t.1))
+                format!("Complete {} daily challenges.", self.career().map_or(0, |t| t.1))
             }
             Champion1 | Champion2 | Champion3 => {
-                format!("Finish {} daily challenges worth the most of everyone.", self.target().map_or(0, |t| t.1))
+                format!("Finish {} daily challenges worth the most of everyone.", self.career().map_or(0, |t| t.1))
             }
         }
     }
 
-    /// Single-width, and only from blocks, box drawing, arrows and simple
-    /// shapes: symbols a terminal font lacks get borrowed from another font
-    /// and sit off-centre in the emblem.
-    pub fn icon(self) -> &'static str {
+    fn icon(self) -> &'static str {
         use Badge::*;
         match self {
             Rookie => "▂",
@@ -226,8 +206,7 @@ impl Badge {
         }
     }
 
-    /// For a career badge: its tiers, lowest first, and which one it is.
-    pub fn tiers(self) -> Option<([Badge; 3], usize)> {
+    fn tiers(self) -> Option<([Badge; 3], usize)> {
         use Badge::*;
         let family = match self {
             Veteran1 | Veteran2 | Veteran3 => [Veteran1, Veteran2, Veteran3],
@@ -240,26 +219,18 @@ impl Badge {
         Some((family, family.iter().position(|&b| b == self).unwrap()))
     }
 
-    pub fn tokens(self) -> u64 {
+    fn tokens(self) -> u64 {
         config::badge_tokens(self)
     }
 
-    /// The frame: bronze, silver, gold, or the rarest's pale violet. Career
-    /// tiers go bronze, silver, gold.
-    pub fn frame(self) -> Color {
-        if let Some((_, tier)) = self.tiers() {
-            return [Color::Rgb(205, 133, 72), Color::Rgb(196, 202, 214), Color::Rgb(255, 198, 66)][tier];
-        }
-        match self.tokens() {
-            0..=5 => Color::Rgb(205, 133, 72),
-            6..=10 => Color::Rgb(196, 202, 214),
-            11..=20 => Color::Rgb(255, 198, 66),
-            _ => Color::Rgb(214, 190, 255),
-        }
+    fn target(self, st: &Stats) -> Option<(i64, i64)> {
+        self.career().map(|(total, need)| (total.value(st), need))
     }
+}
 
+impl Badge {
     /// For career badges: which total, and how much this tier needs.
-    pub fn target(self) -> Option<(Career, i64)> {
+    pub fn career(self) -> Option<(Career, i64)> {
         use Badge::*;
         let tier = |b: Badge| b.tiers().map_or(0, |t| t.1);
         Some(match self {
@@ -283,11 +254,6 @@ impl Career {
             Career::DailyWins => st.daily_won as i64,
         }
     }
-}
-
-/// Career tiers the stats have reached.
-pub fn career(st: &Stats) -> Vec<Badge> {
-    Badge::ALL.into_iter().filter(|b| b.target().is_some_and(|(c, need)| c.value(st) >= need)).collect()
 }
 
 /// Feats on the board right now, in a match (the view is the board right
@@ -365,7 +331,7 @@ mod tests {
 
     #[test]
     fn every_badge_has_a_name_a_reward_and_a_place() {
-        for b in Badge::ALL {
+        for &b in Badge::ALL {
             assert!(!b.name().is_empty() && b.tokens() > 0, "{b:?}");
             assert_eq!(b.icon().chars().count(), 1);
         }
@@ -454,6 +420,7 @@ mod tests {
         st.rent_collected = 60_000;
         st.houses_built = 40;
         st.hotels_built = 10;
-        assert_eq!(career(&st), vec![Badge::Veteran1, Badge::Landlord1, Badge::Landlord2, Badge::Developer1]);
+        let reached: Vec<Badge> = Badge::ALL.iter().copied().filter(|b| b.reached(&st)).collect();
+        assert_eq!(reached, vec![Badge::Veteran1, Badge::Landlord1, Badge::Landlord2, Badge::Developer1]);
     }
 }

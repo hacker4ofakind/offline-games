@@ -33,7 +33,7 @@ The launcher needs a window of 100 x 30 characters and Monopoly 160 x 45, so max
 | | |
 |---|---|
 | **[Monopoly](games/monopoly/README.md)** | You against three bots with personalities that trade, bid, hold grudges and haggle. Hard judges deals by simulating the rest of the game. Badges, daily challenges, house rules and three boards. |
-| **[Yahtzee](games/yahtzee/README.md)** | You against one bot. Hard plays the mathematically optimal strategy, worked out on your machine in about a second. |
+| **[Yahtzee](games/yahtzee/README.md)** | You against one bot. Hard plays the mathematically optimal strategy, worked out on your machine in about a second. Badges, daily challenges and a recap that shows your costliest choice. |
 
 <div align="center">
 <img src="docs/monopoly.png" alt="A Monopoly match: the board on the left, players, actions and the event log on the right" width="820">

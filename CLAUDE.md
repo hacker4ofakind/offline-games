@@ -4,7 +4,7 @@ Offline terminal games in Rust (ratatui, crossterm, rodio), one Cargo workspace.
 
 | Path | What it is |
 |---|---|
-| `crates/arcade` | Everything shared. `app.rs` has the `Game`, `Screen` and `Save` traits and the shell that runs them; `ui/` the drawing; `progress.rs` XP and tokens; `pomodoro.rs` the shared timer; `testing.rs` headless helpers |
+| `crates/arcade` | Everything shared. `app.rs` has the `Game`, `Screen` and `Save` traits and the shell that runs them; `ui/` the drawing; `progress.rs` XP and tokens; `pomodoro.rs` the shared timer; `badges.rs` and `daily.rs` what every game awards; `testing.rs` headless helpers |
 | `games/<name>` | One game: a library exporting its `Game` type, and a `main.rs` that runs it alone |
 | `launcher` | The `offline-games` exe. `src/games.rs` is the list of cards |
 

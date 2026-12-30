@@ -1,6 +1,6 @@
-//! A tiny serialisable random generator (SplitMix64). The match saves it, so
-//! quitting and reopening rolls exactly the same dice; rollouts seed fresh
-//! copies so paired simulations share their luck.
+//! A tiny serialisable random generator (SplitMix64). A match saves it, so
+//! quitting and reopening rolls exactly the same dice; simulations seed fresh
+//! copies so paired runs share their luck.
 
 use serde::{Deserialize, Serialize};
 

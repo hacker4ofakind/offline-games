@@ -25,6 +25,7 @@ use crate::sound::sfx;
 use crate::ui::theme;
 use arcade::Progression;
 use arcade::anim::{elapsed_ms, progress};
+use arcade::badges::{Collector, announce};
 use crossterm::event::{KeyCode, KeyEvent};
 use property::PropertyView;
 use rand::RngExt;
@@ -470,10 +471,7 @@ impl GameScreen {
             m.badges.extend(career.iter().copied());
         }
         new_badges.extend(career);
-        for b in new_badges {
-            s.play(sfx::LEVEL_UP);
-            s.toast(format!("Badge earned: {} {}  ·  +{} tokens", b.icon(), b.name(), b.tokens()), theme::GOLD);
-        }
+        announce(s, &new_badges);
         for (text, ups) in xp_msgs {
             s.toast(text, theme::ACCENT);
             if let Some(up) = ups.last() {

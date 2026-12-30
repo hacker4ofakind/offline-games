@@ -102,7 +102,8 @@ impl ResultsScreen {
 
     /// The match's badges as emblems, beside the standings and XP.
     fn render_badges(&self, buf: &mut Buffer, c: Rect, top: i32, s: &Services) {
-        use crate::screens::badges::{CELL_H, CELL_W, Look, draw_emblem};
+        use arcade::badges::Badge as _;
+        use arcade::ui::badges::{CELL_H, CELL_W, Look, draw_emblem};
         let el = elapsed_ms(self.opened, s.now);
         let per_row = 2;
         let w = per_row * CELL_W + 4;

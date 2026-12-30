@@ -13,11 +13,11 @@
 pub mod solver;
 pub mod tables;
 
-use crate::config::{UPPER_BONUS, UPPER_BONUS_THRESHOLD};
+use crate::config::UPPER_BONUS_THRESHOLD;
 #[cfg(test)]
 use crate::game::Side;
 use crate::game::{Difficulty, Match};
-use crate::scoring::{Category, counts_of, score};
+use crate::scoring::{Category, counts_of};
 use rand::RngExt;
 use solver::Strategy;
 use tables::{NUM_KEEPERS, NUM_ROLLS, TABLES};
@@ -41,8 +41,7 @@ pub fn decide(m: &Match, strategy: Option<&Strategy>) -> Option<BotAction> {
     // Holding everything (or having no rolls left) means "stop and score".
     Some(match action {
         BotAction::Reroll(h) if h.iter().all(|&x| x) || m.rolls_left() == 0 => {
-            let dice = m.dice;
-            let best = m.card(m.turn).open().max_by_key(|&c| score(c, &dice)).expect("a turn always has an open box");
+            let best = m.open(m.turn).max_by_key(|&c| m.preview(c)).expect("a turn always has an open box");
             BotAction::Score(best)
         }
         other => other,
@@ -62,8 +61,7 @@ struct Plan {
 /// placement with `cat_value(roll_index, category_index)`.
 fn plan(m: &Match, cat_value: impl Fn(usize, usize) -> f32) -> Plan {
     let t = &*TABLES;
-    let card = m.card(m.turn);
-    let open: Vec<usize> = card.open().map(Category::index).collect();
+    let open: Vec<usize> = m.open(m.turn).map(Category::index).collect();
     let cur = t.roll_index(&m.dice);
 
     let mut cats: Vec<(Category, f32)> = open.iter().map(|&c| (Category::from_index(c), cat_value(cur, c))).collect();
@@ -102,9 +100,24 @@ fn act(m: &Match, plan: &Plan, keep_choice: usize, cat_choice: usize) -> BotActi
     }
 }
 
-/// Points + upper bonus earned by writing `s` into category `c`.
-fn with_bonus(upper: u32, c: usize, s: u32) -> u32 {
-    if c < 6 && upper < UPPER_BONUS_THRESHOLD && upper + s >= UPPER_BONUS_THRESHOLD { s + UPPER_BONUS } else { s }
+/// What the dice on the table are worth to whoever's turn it is, in expected
+/// final points still to come.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Appraisal {
+    /// At the start of the turn, before any dice.
+    pub start: f32,
+    /// Each box these dice could go in, the best first.
+    pub options: Vec<(Category, f32)>,
+}
+
+pub fn appraise(m: &Match, strategy: &Strategy) -> Appraisal {
+    let card = m.card(m.turn);
+    let (mask, upper) = (card.mask(), card.upper_sum());
+    let r = TABLES.roll_index(&m.dice);
+    let mut options: Vec<(Category, f32)> =
+        m.open(m.turn).map(|c| (c, strategy.value(mask, upper, r, c.index()))).collect();
+    options.sort_by(|a, b| b.1.total_cmp(&a.1));
+    Appraisal { start: strategy.ev(mask, upper), options }
 }
 
 fn hard(m: &Match, strategy: &Strategy) -> BotAction {
@@ -116,10 +129,11 @@ fn hard(m: &Match, strategy: &Strategy) -> BotAction {
 
     let plan = if card.filled() == 12 && opponent.is_full() {
         // Last box, opponent finished: maximise the chance of winning.
-        let target = opponent.total();
-        let now = card.total();
+        let target = m.total(m.turn.other());
+        let now = m.total(m.turn);
+        let rules = strategy.solve;
         plan(m, |r, c| {
-            let total = now + with_bonus(upper, c, t.scores[r][c] as u32);
+            let total = now + rules.with_bonus(upper, c, rules.points(t, r, c));
             let win = match total.cmp(&target) {
                 std::cmp::Ordering::Greater => 1.0,
                 std::cmp::Ordering::Equal => 0.5,
@@ -128,12 +142,7 @@ fn hard(m: &Match, strategy: &Strategy) -> BotAction {
             win + total as f32 * 1e-4
         })
     } else {
-        plan(m, |r, c| {
-            let s = t.scores[r][c] as u32;
-            let next_mask = mask | (1 << c);
-            let next_upper = if c < 6 { upper + s } else { upper };
-            with_bonus(upper, c, s) as f32 + strategy.ev(next_mask, next_upper)
-        })
+        plan(m, |r, c| strategy.value(mask, upper, r, c))
     };
     act(m, &plan, 0, 0)
 }
@@ -163,10 +172,9 @@ fn medium(m: &Match) -> BotAction {
 
 fn easy(m: &Match) -> BotAction {
     let mut rng = rand::rng();
-    let card = m.card(m.turn);
-    let open: Vec<Category> = card.open().collect();
+    let open: Vec<Category> = m.open(m.turn).collect();
     let dice = m.dice;
-    let raw = |c: Category| score(c, &dice);
+    let raw = |c: Category| m.preview(c);
 
     // Grab the obvious big ones immediately.
     for c in [Category::Yahtzee, Category::BigStraight, Category::House, Category::SmallStraight] {
@@ -248,7 +256,7 @@ mod tests {
                 }
             }
         }
-        m.card(Side::Bot).total()
+        m.total(Side::Bot)
     }
 
     fn average(difficulty: Difficulty, strategy: Option<&Strategy>, games: u32) -> f64 {
@@ -279,7 +287,7 @@ mod tests {
     #[test]
     #[ignore]
     fn bot_strength() {
-        let s = Strategy::solve(&AtomicU32::new(0));
+        let s = Strategy::solve(solver::Solve::default(), &AtomicU32::new(0));
         let easy = average(Difficulty::Easy, None, 2000);
         let medium = average(Difficulty::Medium, None, 2000);
         let hard = average(Difficulty::Hard, Some(&s), 2000);

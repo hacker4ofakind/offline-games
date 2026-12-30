@@ -63,7 +63,8 @@ say. If it could be asked again and again to find a bot's exact limit, charge pe
 
 - Four kinds: **a ladder** (a win at each difficulty), **feats** (how you won, on the hard difficulties only, so Easy can't
   be farmed), **moments** (something rare in any match, win or lose) and **career** (totals, in three tiers).
-- A moment must be rare. If it happens in most matches, raise the bar.
+- A moment must be rare. Simulate a few thousand matches and count: aim for between 1 in 100 and 1 in 10. One badge that
+  sounded fair turned up once in 1,000 matches.
 - Names have character: *Lone Wolf*, *Wire to Wire*, *Solo Wipe*, not "Hard Win". Cut any badge you have to explain twice.
 - Each pays its tokens once. Career tiers are **one emblem** that takes the name and colour (bronze, silver, gold) of the
   highest tier, and existing stats count.
